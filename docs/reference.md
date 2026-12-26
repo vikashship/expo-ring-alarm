@@ -64,6 +64,14 @@ The lock screen shows this text to anyone who sees the phone. Leave out private 
 
 TypeScript types are included.
 
+## What it looks like
+
+| App open | Phone locked | More urgent |
+| :---: | :---: | :---: |
+| <img src="images/banner.png" width="200" alt="A banner with Silence and Open above the app" /> | <img src="images/order.png" width="200" alt="Full-screen alert for a new order" /> | <img src="images/critical.png" width="200" alt="Full-screen alert for a critical incident" /> |
+
+[Video](images/demo.mp4), without sound.
+
 ## What each button does
 
 | | Ring on this phone | Your app | Other phones |

@@ -14,8 +14,9 @@
   ],
   "scripts": {
     "build": "tsc",
-    "test": "node --test test/*.test.js",
+    "test": "node --test test/*.test.js test/*.test.mjs",
     "prepare": "npm run build",
+    "preversion": "npm test",
     "prepublishOnly": "npm test"
   },
   "keywords": [
@@ -24,10 +25,12 @@
     "android",
     "alarm",
     "ringing",
-    "full-screen",
+    "full-screen-intent",
+    "foreground-service",
+    "push-notifications",
     "notification",
     "fcm",
-    "incoming",
+    "incoming-call",
     "alert"
   ],
   "author": "Vikash Sharma",

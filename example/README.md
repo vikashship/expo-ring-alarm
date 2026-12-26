@@ -11,4 +11,5 @@ Tap an alert to ring. To see the full screen, tap **Ring in 5 s** and lock the p
 
 - `alerts.js`: the alerts
 - `App.js`: every function of the package
-- `server/`: sends a real push, see [Push from your server](../docs/push.md#try-it-with-the-example-app)
+- `OrdersApp.js`: a complete orders app, see [Complete example](../docs/complete-example.md)
+- `server/`: sends real pushes, see [Push from your server](../docs/push.md#try-it-with-the-example-app)

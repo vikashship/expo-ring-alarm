@@ -1,0 +1,14 @@
+name: Idea
+description: Something the package should be able to do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you building, and what is missing?
+    validations: { required: true }
+  - type: textarea
+    id: api
+    attributes:
+      label: How would you like to use it?
+      description: A few lines of code are enough.

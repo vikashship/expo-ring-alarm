@@ -4,13 +4,13 @@ plugins {
 }
 
 group = 'expo.modules.ringalarm'
-version = '0.1.0'
+version = new groovy.json.JsonSlurper().parse(file('../package.json')).version
 
 android {
   namespace "expo.modules.ringalarm"
   defaultConfig {
     versionCode 1
-    versionName "0.1.0"
+    versionName project.version
   }
 }
 

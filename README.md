@@ -1,126 +1,62 @@
 # expo-ring-alarm
 
-**Make an Android phone ring like an incoming call, from a push, even when your app is closed.** It keeps ringing until someone acts.
+Make an Android phone ring like an incoming call, from a push, even when your Expo app is closed.
 
-For alerts that must not be missed: new orders, ride requests, server incidents, dispatch, security.
+[![npm](https://img.shields.io/npm/v/expo-ring-alarm)](https://www.npmjs.com/package/expo-ring-alarm)
+[![Test](https://github.com/vikashship/expo-ring-alarm/actions/workflows/test.yml/badge.svg)](https://github.com/vikashship/expo-ring-alarm/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/vikashship/expo-ring-alarm/master/docs/images/demo.gif" width="260" alt="A new order rings on the full screen. A more urgent alert takes its place, is silenced, and the order rings again until it is opened." />
-</p>
-<p align="center"><a href="docs/images/demo.mp4">Watch as video</a> (no sound)</p>
+<img src="https://raw.githubusercontent.com/vikashship/expo-ring-alarm/master/docs/images/demo.gif" width="240" alt="A new order rings on the full screen until it is opened." />
 
-- **Works with the app closed and the phone locked.** The ring is native and does not wait for JavaScript
-- **Rings in silent mode**, because it plays on the alarm volume
-- **Full screen** with Silence and Open, in your colour, words and sound
-- **Several alerts at once:** the most urgent rings first
-- **Small:** 27 kB, no Firebase dependency of its own, works beside any push library
+- Rings with the app closed, the phone locked, and in silent mode
+- Shows a full screen with **Silence** and **Open**, in your colour, words and sound
+- Repeats until someone acts, with the most urgent alert first
 
-| App open | Phone locked | More urgent |
-| :---: | :---: | :---: |
-| <img src="https://raw.githubusercontent.com/vikashship/expo-ring-alarm/master/docs/images/banner.png" width="220" alt="A banner with Silence and Open above the app" /> | <img src="https://raw.githubusercontent.com/vikashship/expo-ring-alarm/master/docs/images/order.png" width="220" alt="Full-screen alert for a new order" /> | <img src="https://raw.githubusercontent.com/vikashship/expo-ring-alarm/master/docs/images/critical.png" width="220" alt="Full-screen alert for a critical incident" /> |
-
-**Android only.** On iOS, web and Expo Go every function is safe to call and does nothing. iPhones do not allow a continuous ring without special approval from Apple.
-
-> **Status: 0.1.** Tested on an Android 16 emulator with simulated pushes. Test on your own phones before you rely on it, and please [report](https://github.com/vikashship/expo-ring-alarm/issues) what you find.
+Made for new orders, ride requests, server incidents and other alerts that must not be missed.
 
 ## Quick start
 
-**1. Install.** Until it is on npm, install from GitHub:
+**1. Install**
 
 ```bash
-npm install github:vikashship/expo-ring-alarm
+npx expo install expo-ring-alarm
 ```
 
-**2. Add the plugin** to `app.json`. Every option is optional.
+**2. Add the plugin** to `app.json`, then build the app again. Expo Go cannot run it.
 
 ```json
-{
-  "expo": {
-    "plugins": [
-      ["expo-ring-alarm", { "sounds": ["./assets/new_order.wav"], "color": "#1D4ED8" }]
-    ]
-  }
-}
+{ "expo": { "plugins": ["expo-ring-alarm"] } }
 ```
-
-**3. Build the app again.** It has native code, so Expo Go cannot run it.
 
 ```bash
 npx expo run:android
 ```
 
-**4. Ring.**
-
-```jsx
-import * as RingAlarm from 'expo-ring-alarm';
-import { Button, PermissionsAndroid } from 'react-native';
-
-export default function App() {
-  const ring = async () => {
-    // Android 13+: without this permission no banner or full screen appears.
-    await PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS');
-    await RingAlarm.ring({ id: '42', title: 'Order #42', sound: 'new_order' });
-  };
-  return <Button title="Ring" onPress={ring} />;
-}
-```
-
-`RingAlarm.stop('42')` ends it. To see the full screen, call `RingAlarm.ringAfter(alert, 5000)` and lock the phone.
-
-**5. Ring from your server.** Send a data-only, high-priority FCM message:
+**3. Ring**
 
 ```js
-await getMessaging().send({
-  token,
-  android: { priority: 'high' },
-  data: { ringAlarm: JSON.stringify({ id: '42', title: 'Order #42', sentAt: Date.now() }) },
-});
+import * as RingAlarm from 'expo-ring-alarm';
+import { PermissionsAndroid } from 'react-native';
+
+await PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS'); // once
+await RingAlarm.ring({ id: '42', title: 'Order #42' });
+await RingAlarm.stop('42');
 ```
 
-The full setup, from Firebase to environment variables, is in [Push from your server](docs/push.md).
+Next: [ring from your server](docs/push.md).
 
-## What people can build with it
+## Docs
 
-| App | Rings for | Rings until |
-| :--- | :--- | :--- |
-| Restaurant, shop, delivery | A new order | Someone accepts it |
-| Taxi, courier | A ride request | The driver answers or time runs out |
-| On-call, DevOps | A server is down | An engineer takes it |
-| Clinic, ambulance, field service | A new job | The team responds |
-| Security, IoT, cold storage | A door, a sensor, a temperature | Someone checks |
+- [Push from your server](docs/push.md): Firebase, keys, and code for Node.js, Python and curl
+- [Complete example](docs/complete-example.md): an orders app and its server, start to end
+- [Use cases](docs/use-cases.md): short patterns to copy
+- [Reference](docs/reference.md): plugin options, alert fields and functions
+- [Phone setup and problems](docs/troubleshooting.md): when a phone does not ring, and Google Play rules
+- [Compatibility and versions](docs/versions.md): what was tested, and how updates work
 
-[Use cases](docs/use-cases.md) has code to copy for each pattern.
+## Good to know
 
-## Documentation
+- **Android only.** On iOS, web and Expo Go every function is safe to call and does nothing.
+- **Early version.** So far it was tested on an Android 16 emulator with simulated pushes. Try it on your own phones first, and [tell us how it went](https://github.com/vikashship/expo-ring-alarm/issues/new/choose).
 
-| Page | Read it to |
-| :--- | :--- |
-| [Push from your server](docs/push.md) | Set up Firebase, keys and environment variables, and send from Node.js, Python or curl |
-| [Use cases](docs/use-cases.md) | Copy a working pattern |
-| [Reference](docs/reference.md) | Look up plugin options, alert fields and functions |
-| [Phone setup and problems](docs/troubleshooting.md) | Fix a phone that does not ring, and prepare for Google Play |
-| [Example app](example) | Try everything on your phone |
-
-## Is it the right package?
-
-| You need | Use |
-| :--- | :--- |
-| A ring that starts from a server and repeats until someone acts | This package |
-| Ordinary notifications | [expo-notifications](https://docs.expo.dev/versions/latest/sdk/notifications/) |
-| Real voice or video calls | A call library, such as [react-native-callkeep](https://github.com/react-native-webrtc/react-native-callkeep) |
-| An alarm at a set time, such as 7:00 | An alarm scheduler. This package does not schedule |
-
-## Contributing
-
-Issues and pull requests are welcome. Reports from real phones help most: include the brand, the Android version and what `RingAlarm.getStatus()` returns.
-
-```bash
-npm install && npm test
-cd example && npm install && npx expo run:android
-```
-
-After changing the package, run `npm install` in `example` again: it uses a copy.
-
-## License
-
-MIT © [Vikash Sharma](https://github.com/vikashship)
+[Contributions](CONTRIBUTING.md) are welcome. MIT © [Vikash Sharma](https://github.com/vikashship)

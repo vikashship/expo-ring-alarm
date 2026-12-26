@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "ring": "node --env-file=.env send.js ring",
-    "stop": "node --env-file=.env send.js stop"
+    "stop": "node --env-file=.env send.js stop",
+    "orders": "node --env-file=.env start.js"
   },
   "dependencies": {
     "firebase-admin": "^13.0.0"

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: It does not ring
+    url: https://github.com/vikashship/expo-ring-alarm/blob/master/docs/troubleshooting.md
+    about: Most cases are a phone setting or a push without high priority. Check this list first.
+  - name: Security problem
+    url: https://github.com/vikashship/expo-ring-alarm/security/advisories/new
+    about: Report it privately.

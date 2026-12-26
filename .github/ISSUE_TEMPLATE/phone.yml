@@ -1,0 +1,31 @@
+name: Phone report
+description: Tell others how it works on your phone, good or bad.
+title: "Phone: "
+labels: [phone report]
+body:
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: Samsung Galaxy A54, Android 15
+    validations: { required: true }
+  - type: input
+    id: versions
+    attributes:
+      label: Versions of expo-ring-alarm and Expo SDK
+      placeholder: 0.1.0, SDK 58
+    validations: { required: true }
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What worked, with a real push?
+      options:
+        - label: App open
+        - label: App closed (swiped away)
+        - label: Full screen on the locked phone
+        - label: Silent mode
+        - label: After the phone lay unused for an hour
+  - type: textarea
+    id: settings
+    attributes:
+      label: Which phone settings did you have to change?

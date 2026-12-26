@@ -1,5 +1,15 @@
 # Use cases
 
+| App | Rings for | Rings until |
+| :--- | :--- | :--- |
+| Restaurant, shop, delivery | A new order | Someone accepts it |
+| Taxi, courier | A ride request | The driver answers or time runs out |
+| On-call, DevOps | A server is down | An engineer takes it |
+| Clinic, field service | A new job | The team responds |
+| Security, IoT, cold storage | A door, a sensor, a temperature | Someone checks |
+
+For a whole app and server that run, see the [complete example](complete-example.md).
+
 The server examples use `sendRingAlarm(tokens, alert)` from [Push from your server](push.md#nodejs). Names such as `db` and `api` stand for your own code.
 
 ## New order: ring every phone until one person accepts
@@ -107,3 +117,11 @@ If the app is closed, your server hears about "silence" the next time the app op
 await RingAlarm.stopAll();
 await api.deleteToken(token); // otherwise this phone keeps ringing
 ```
+
+## When another package fits better
+
+| You need | Use |
+| :--- | :--- |
+| Ordinary notifications | [expo-notifications](https://docs.expo.dev/versions/latest/sdk/notifications/) |
+| Real voice or video calls | A call library, such as [react-native-callkeep](https://github.com/react-native-webrtc/react-native-callkeep) |
+| An alarm at a set time, such as 7:00 | An alarm scheduler. This package does not schedule |
