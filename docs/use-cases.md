@@ -1,0 +1,109 @@
+# Use cases
+
+The server examples use `sendRingAlarm(tokens, alert)` from [Push from your server](push.md#nodejs). Names such as `db` and `api` stand for your own code.
+
+## New order: ring every phone until one person accepts
+
+```js
+// Server
+async function onNewOrder(order) {
+  await sendRingAlarm(await db.staffTokens(order.shopId), {
+    id: `order-${order.id}`,
+    label: 'New order',
+    title: `Order #${order.number}`,
+    details: [order.items, order.total],
+    sound: 'new_order',
+    url: `myapp://orders/${order.id}`,
+  });
+}
+
+async function onAccepted(order) {
+  await sendRingAlarm(await db.staffTokens(order.shopId), { action: 'stop', id: `order-${order.id}` });
+}
+```
+
+**Open** on one phone stops only that phone. The others go on until your server sends `stop`, so an order that was opened but not accepted is not forgotten.
+
+## Ring again when nobody acted
+
+Silence ends the ring on that phone. To make sure someone acts, send the alert again until it is handled:
+
+```js
+// Server, in a job that runs every minute
+for (const order of await db.ordersWaitingLongerThan('1 minute')) {
+  await onNewOrder(order);
+}
+```
+
+Phones that still ring keep ringing without a break, and silenced phones start again.
+
+## Ride request: a limited time to answer
+
+```js
+await sendRingAlarm([driver.token], {
+  id: `ride-${ride.id}`,
+  label: 'New ride',
+  title: 'Pickup in 4 min',
+  body: 'Central Station to Airport',
+  timeoutMs: 30_000, // then it stops, and the app gets the action "timeout"
+  startedAt: ride.offeredAt, // counts the time the push needed too
+  url: `myapp://rides/${ride.id}`,
+});
+```
+
+`startedAt` is compared with the phone's clock. Leave it out if exact seconds do not matter.
+
+## On-call: critical first, and never stop by itself
+
+```js
+await sendRingAlarm(engineer.tokens, {
+  id: `incident-${incident.id}`,
+  label: 'Critical',
+  title: 'API is down',
+  color: '#B91C1C',
+  priority: 10, // rings before everything with a lower priority
+  timeoutMs: 0, // never stops by itself
+});
+```
+
+## Sensor or door: ring without a server
+
+An alert can also start from your own JS while the app runs:
+
+```js
+if (temperature > 8) {
+  await RingAlarm.ring({ id: 'fridge-1', title: 'Fridge is too warm', body: `${temperature} °C` });
+} else {
+  await RingAlarm.stop('fridge-1');
+}
+```
+
+Calling `ring` again with the same `id` updates the text without starting the sound again.
+
+## Tell your server what the user did
+
+```jsx
+import * as RingAlarm from 'expo-ring-alarm';
+import { useEffect } from 'react';
+
+export function useRingActions(onAction) {
+  useEffect(() => {
+    const read = () => RingAlarm.takeActions().forEach(onAction);
+    read(); // what was done while the app was closed
+    const subscription = RingAlarm.addChangeListener(read);
+    return () => subscription.remove();
+  }, [onAction]);
+}
+
+// const report = useCallback(({ id, action, at }) => api.report(id, action, at), []);
+// useRingActions(report);
+```
+
+If the app is closed, your server hears about "silence" the next time the app opens. Do not count on it to decide whether someone has seen an alert.
+
+## Log out
+
+```js
+await RingAlarm.stopAll();
+await api.deleteToken(token); // otherwise this phone keeps ringing
+```

@@ -1,0 +1,40 @@
+/** One alert per use case. `url` opens this app on that alert. */
+export const ALERTS = [
+  {
+    id: 'order-1042',
+    label: 'New order',
+    title: 'Order #1042',
+    body: 'Paid online',
+    details: ['Blue Cafe', '2 × Pizza, 1 × Cola', '$18.50'],
+    sound: 'chime',
+    color: '#1D4ED8',
+  },
+  {
+    id: 'ride-77',
+    label: 'New ride',
+    title: 'Pickup in 4 min',
+    body: 'Central Station to Airport',
+    details: ['14 km', '$22.00'],
+    color: '#047857',
+    timeoutMs: 30_000,
+  },
+  {
+    id: 'incident-9',
+    label: 'Critical',
+    title: 'API is down',
+    body: 'No response for 2 minutes',
+    details: ['api.example.com'],
+    color: '#B91C1C',
+    priority: 10,
+    timeoutMs: 0,
+  },
+  {
+    id: 'door-3',
+    label: 'Security',
+    title: 'Back door opened',
+    body: 'Outside working hours',
+    details: ['Warehouse 2'],
+    color: '#C2410C',
+    priority: 5,
+  },
+].map((alert) => ({ ...alert, url: `ringalarmexample://alert/${alert.id}` }));

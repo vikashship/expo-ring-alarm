@@ -1,0 +1,16 @@
+{
+  "name": "expo-ring-alarm-example",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "android": "expo run:android"
+  },
+  "dependencies": {
+    "expo": "~58.1.5",
+    "expo-notifications": "~58.1.12",
+    "expo-ring-alarm": "file:..",
+    "react": "19.3.0",
+    "react-native": "0.88.2"
+  }
+}
