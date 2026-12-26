@@ -65,7 +65,7 @@ export default function App() {
 }
 ```
 
-`RingAlarm.stop('42')` ends it.
+`RingAlarm.stop('42')` ends it. To see the full screen, call `RingAlarm.ringAfter(alert, 5000)` and lock the phone.
 
 **5. Ring from your server.** Send a data-only, high-priority FCM message:
 

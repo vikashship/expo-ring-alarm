@@ -52,6 +52,7 @@ The lock screen shows this text to anyone who sees the phone. Leave out private 
 | Function | Returns | |
 | :--- | :--- | :--- |
 | `ring(alert)` | `Promise<boolean>` | `false` when it could not start |
+| `ringAfter(alert, ms)` | `Promise<void>` | To try the lock screen. Not for scheduling: it is lost when Android ends the app |
 | `stop(id)` | `Promise<void>` | |
 | `stopAll()` | `Promise<void>` | |
 | `getRingingIds()` | `string[]` | Most urgent first |

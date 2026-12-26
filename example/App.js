@@ -51,7 +51,7 @@ export default function App() {
         </Pressable>
       ))}
       <View style={styles.row}>
-        <Button label="Ring in 5 s" onPress={() => setTimeout(() => RingAlarm.ring(ALERTS[0]), 5000)} />
+        <Button label="Ring in 5 s" onPress={() => RingAlarm.ringAfter(ALERTS[0], 5000)} />
         <Button label="Stop all" onPress={RingAlarm.stopAll} />
       </View>
 

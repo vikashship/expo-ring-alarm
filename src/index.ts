@@ -52,6 +52,7 @@ export interface Subscription {
 
 interface NativeRingAlarm {
   ring(alert: string): Promise<boolean>;
+  ringAfter(alert: string, delayMs: number): Promise<void>;
   stop(id: string): Promise<void>;
   stopAll(): Promise<void>;
   getRingingIds(): string[];
@@ -68,8 +69,20 @@ export const isSupported = native !== null;
 
 /** Rings until it is stopped, silenced, opened or timed out. False when it did not start. */
 export async function ring(alert: RingAlert): Promise<boolean> {
+  return native ? native.ring(toJson(alert)) : false;
+}
+
+/**
+ * Rings after a few seconds, so you can lock the phone and see the full screen. For trying things
+ * out, not for scheduling: it is lost when Android ends the app.
+ */
+export async function ringAfter(alert: RingAlert, delayMs: number): Promise<void> {
+  await native?.ringAfter(toJson(alert), delayMs);
+}
+
+function toJson(alert: RingAlert): string {
   if (!alert.id || !alert.title) throw new Error('expo-ring-alarm: "id" and "title" are required.');
-  return native ? native.ring(JSON.stringify(alert)) : false;
+  return JSON.stringify(alert);
 }
 
 export async function stop(id: string): Promise<void> {

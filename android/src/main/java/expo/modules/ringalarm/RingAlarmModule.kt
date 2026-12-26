@@ -1,6 +1,8 @@
 package expo.modules.ringalarm
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -19,6 +21,14 @@ class RingAlarmModule : Module() {
 
     AsyncFunction("ring") { json: String ->
       RingAlert.fromJson(JSONObject(json))?.let { RingEngine.ring(context, it) } ?: false
+    }
+    // Native, because React Native stops JS timers while the screen is off.
+    AsyncFunction("ringAfter") { json: String, delayMs: Double ->
+      val c = context
+      RingAlert.fromJson(JSONObject(json))?.let {
+        Handler(Looper.getMainLooper()).postDelayed({ RingEngine.ring(c, it) }, delayMs.toLong())
+      }
+      Unit
     }
     AsyncFunction("stop") { id: String -> RingEngine.stop(context, id) }
     AsyncFunction("stopAll") { RingEngine.stopAll(context) }
