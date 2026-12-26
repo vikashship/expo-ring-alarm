@@ -1,0 +1,12 @@
+{
+  "name": "expo-ring-alarm-server-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "ring": "node --env-file=.env send.js ring",
+    "stop": "node --env-file=.env send.js stop"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "name": "expo-ring-alarm",
+  "version": "0.1.0",
+  "description": "Rings an Android phone like an incoming call, from a push or from JS, even when the app is closed, until someone stops it.",
+  "main": "build/index.js",
+  "types": "build/index.d.ts",
+  "files": [
+    "build",
+    "android/src",
+    "android/build.gradle",
+    "app.plugin.js",
+    "expo-module.config.json",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "test": "node --test test/*.test.js",
+    "prepare": "npm run build",
+    "prepublishOnly": "npm test"
+  },
+  "keywords": [
+    "expo",
+    "react-native",
+    "android",
+    "alarm",
+    "ringing",
+    "full-screen",
+    "notification",
+    "fcm",
+    "incoming",
+    "alert"
+  ],
+  "author": "Vikash Sharma",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vikashship/expo-ring-alarm.git"
+  },
+  "homepage": "https://github.com/vikashship/expo-ring-alarm#readme",
+  "bugs": {
+    "url": "https://github.com/vikashship/expo-ring-alarm/issues"
+  },
+  "peerDependencies": {
+    "expo": "*",
+    "react-native": "*"
+  },
+  "devDependencies": {
+    "expo": "~58.1.5",
+    "typescript": "~6.0.3"
+  }
+}
