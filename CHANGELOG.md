@@ -2,6 +2,30 @@
 
 What the numbers mean: [Compatibility and versions](https://github.com/vikashship/expo-ring-alarm/blob/master/docs/versions.md).
 
+## 0.3.0 (2026-12-28)
+
+Nothing to change in your code. New:
+
+- **`persistent`**: an alert that only your buttons, `stop` or `timeoutMs` end. Opening the app does not, and the volume comes back when someone turns it down. With `snoozeMs`, Silence pauses it
+- **Several alerts at once** are listed on the ringing screen, and a tap brings one to the front. The notification lists them too
+- `silence(id)` does the same as the Silence button, and `getAlerts()` tells `snoozedUntil`
+- `getStatus()` also tells `backgroundRestricted`, `dataSaver`, and whether the phone has an `autostartScreen`. `openSettings('dataSaver')` is new
+- Autostart screens of Huawei, Honor, Tecno, Infinix, itel and Asus, and more of the other brands. Each is checked before it opens
+
+Changed:
+
+- `totalSilence` is also true when Do Not Disturb mutes alarms
+- `openSettings('battery')` opens your app's own battery page from Android 12, except on Xiaomi
+
+Fixed:
+
+- A pause ends on time in an app without battery limits, or while the app runs. Before, it could be more than a minute late
+- The sound starts again when Android's media service fails during a ring
+
+New permission: `ACCESS_NETWORK_STATE`.
+
+Tested on Android 16 emulators. Not yet tested on real phones, so the makers' own autostart screens are still unproven.
+
 ## 0.2.2 (2026-12-27)
 
 Nothing to change in your code.

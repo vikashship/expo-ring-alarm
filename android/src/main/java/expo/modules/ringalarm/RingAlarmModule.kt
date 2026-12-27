@@ -73,13 +73,18 @@ class RingAlarmModule : Module() {
     }
     AsyncFunction("stop") { id: String -> RingEngine.stop(context, id) }
     AsyncFunction("stopAll") { RingEngine.stopAll(context) }
+    AsyncFunction("silence") { id: String -> RingEngine.silence(context, id) }
     AsyncFunction("silenceUntil") { until: Double -> RingEngine.silenceUntil(context, until.toLong()) }
     Function("getSilencedUntil") { RingStore.silencedUntil(context).toDouble() }
 
     Function("getRingingIds") { RingStore.ringing(context).map { it.id } }
     Function("getAlerts") {
       val ringing = RingStore.ringing(context).map { it.id }.toSet()
-      JSONArray(RingStore.alerts(context).map { it.toJson().put("isRinging", it.id in ringing) }).toString()
+      val now = System.currentTimeMillis()
+      JSONArray(RingStore.alerts(context).map {
+        it.toJson().put("isRinging", it.id in ringing)
+          .apply { if (it.snoozedUntil > now) put("snoozedUntil", it.snoozedUntil) }
+      }).toString()
     }
     Function("takeActions") { synchronized(RingEngine) { RingStore.takeActions(context) } }
 

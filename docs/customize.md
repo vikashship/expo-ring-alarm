@@ -144,6 +144,16 @@ If an alert rings while the volume changes, it is heard at once.
 
 A pause can last a little longer than you ask, because Android wakes a sleeping phone only at certain moments. A paused alert stays visible as a quiet notification. If the server repeats its push, the pause goes on.
 
+## Until someone answers
+
+```js
+{ id: 'order-7', title: 'New order', persistent: true, snoozeMs: 120000, buttons: [{ id: 'accept', label: 'Accept', waitForServer: true }] }
+```
+
+A `persistent` alert rings on when someone opens the app, taps the notification or turns the volume down. Silence is only there with `snoozeMs`, as a pause. So your app or server must end it: with a button, `stop`, or `timeoutMs`. Give it at least one of them that the user can reach.
+
+Android's "Total silence" still mutes it. `getStatus()` tells you with `totalSilence`.
+
 ## Private alerts
 
 With `private: true`, a locked phone shows only `title` and `label`. `body` and `details` appear after unlocking. Add `unlock: true` to buttons that only the owner may press.

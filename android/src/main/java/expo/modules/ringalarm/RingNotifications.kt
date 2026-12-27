@@ -15,6 +15,7 @@ import androidx.core.app.NotificationManagerCompat
 internal object RingNotifications {
   const val RINGING_ID = 58101
   private const val FALLBACK_ID = 58102
+  const val MAX_OTHERS = 4
   private const val QUIET_ID = 58103
   const val CHANNEL = "expo_ring_alarm"
   private const val QUIET_CHANNEL = "expo_ring_alarm_quiet"
@@ -90,8 +91,10 @@ internal object RingNotifications {
       }
   }
 
-  /** Without any button there would be no way to end the noise. */
-  fun canSilence(alert: RingAlert) = alert.showSilence || (!alert.showOpen && alert.buttons.isEmpty())
+  /** Without any button there would be no way to end the noise. A persistent alert can only pause. */
+  fun canSilence(alert: RingAlert) =
+    if (alert.persistent) alert.showSilence && alert.snoozeMs > 0
+    else alert.showSilence || (!alert.showOpen && alert.buttons.isEmpty())
 
   private fun loud(c: Context, channel: String, alert: RingAlert) =
     builder(c, channel, alert)
@@ -106,7 +109,8 @@ internal object RingNotifications {
       }
 
   /** Its channel is silent: the service plays the sound. */
-  fun ringing(c: Context, top: RingAlert?, count: Int): Notification {
+  fun ringing(c: Context, alerts: List<RingAlert>): Notification {
+    val top = alerts.firstOrNull()
     NotificationManagerCompat.from(c).createNotificationChannel(
       NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_HIGH)
         .setName(RingConfig.channelName(c))
@@ -118,13 +122,20 @@ internal object RingNotifications {
     }
     return loud(c, CHANNEL, top).apply {
       if (!top.bannerInApp && RingEngine.isAppVisible) setSilent(true).setFullScreenIntent(null, false)
-      if (count > 1) setSubText("+${count - 1}")
+      if (alerts.size > 1) {
+        setSubText("+${alerts.size - 1}")
+        val others = alerts.drop(1).take(MAX_OTHERS).map { listOf(it.title, it.body).filter(String::isNotEmpty).joinToString(" · ") }
+        // A private one would show its body on the lock screen.
+        if (alerts.none { it.isPrivate }) {
+          setStyle(NotificationCompat.BigTextStyle().bigText((listOf(top.body) + others).joinToString("\n")))
+        }
+      }
     }.build()
   }
 
   /** Changes the service's notification without starting the service again. */
-  fun updateRinging(c: Context, top: RingAlert, count: Int) {
-    if (manager(c).activeNotifications.any { it.id == RINGING_ID }) manager(c).notify(RINGING_ID, ringing(c, top, count))
+  fun updateRinging(c: Context, alerts: List<RingAlert>) {
+    if (manager(c).activeNotifications.any { it.id == RINGING_ID }) manager(c).notify(RINGING_ID, ringing(c, alerts))
   }
 
   /** The system repeats the sound itself, so this works without the service. */

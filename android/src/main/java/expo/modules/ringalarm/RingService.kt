@@ -34,6 +34,10 @@ class RingService : Service() {
       if (RingStore.ringing(applicationContext).isNotEmpty() && !RingNotifications.isShown(applicationContext)) {
         RingEngine.refresh(applicationContext)
       }
+      val ringing = RingStore.ringing(applicationContext)
+      if (ringing.any { it.persistent }) keepVolume()
+      // The system's media service can fail while it plays. The sound must not stay away.
+      if (ringing.isNotEmpty() && player?.isPlaying != true) play(ringing.first())
       handler.postDelayed(this, 5_000)
     }
   }
@@ -53,7 +57,7 @@ class RingService : Service() {
     try {
       // Required after startForegroundService, even when there is nothing left to ring.
       ServiceCompat.startForeground(
-        this, RingNotifications.RINGING_ID, RingNotifications.ringing(this, top, alerts.size), type
+        this, RingNotifications.RINGING_ID, RingNotifications.ringing(this, alerts), type
       )
     } catch (e: Exception) {
       Log.w(RingEngine.TAG, "startForeground refused", e)
@@ -153,6 +157,11 @@ class RingService : Service() {
     if (current == wanted || (chosen == 0 && current > wanted)) return
     if (RingStore.volumeBefore(this) < 0) RingStore.setVolumeBefore(this, current)
     setVolume(wanted)
+  }
+
+  /** Turning the volume down must not be a way to miss a `persistent` alert. */
+  private fun keepVolume() {
+    if (target > getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_ALARM)) setVolume(target)
   }
 
   private fun setVolume(volume: Int) {

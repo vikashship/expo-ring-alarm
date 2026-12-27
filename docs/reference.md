@@ -73,6 +73,7 @@ The same fields work in `ring()`, in a push and in `defaults`.
 | `startedAt` | When it began, in ms. Shown as waiting time. In a push it is server time, see [wrong clocks](push.md#phones-with-a-wrong-clock) | When it arrives |
 | `timeoutMs` | Stops this long after `startedAt`. `0` = never | 10 minutes |
 | `snoozeMs` | Silence pauses for this long instead of ending the ring | `0` |
+| `persistent` | Only your buttons, `stop` or `timeoutMs` end it. [More](customize.md#until-someone-answers) | `false` |
 | `ignoreSilence` | Rings also during `silenceUntil` | `false` |
 | `sentAt` | Server time in ms, to put ring and stop in order | |
 
@@ -98,11 +99,12 @@ Without `private`, the lock screen shows this text to anyone who sees the phone.
 | `stop(id)` | `Promise<void>` | |
 | `stopAll()` | `Promise<void>` | |
 | `getRingingIds()` | `string[]` | What makes a sound now, most urgent first |
-| `getAlerts()` | `ActiveAlert[]` | Every alert that has not ended, also paused ones. `isRinging` tells which make a sound |
+| `getAlerts()` | `ActiveAlert[]` | Every alert that has not ended, also paused ones. `isRinging` tells which make a sound, `snoozedUntil` when a pause ends |
 | `takeActions()` | `RingAction[]` | See [actions](#actions). Each is returned once, also from while the app was closed |
 | `addChangeListener(fn)` | `{ remove() }` | Called when the list changes. Then read `getRingingIds()` or `takeActions()` |
 | `configure({ volume, defaults, server })` | `Promise<void>` | Remembered. Changes only what you name; `null` removes it. See [Customize](customize.md) and [server events](server-events.md) |
 | `getVolume()` | `number` or `null` | The volume from `configure` |
+| `silence(id)` | `Promise<void>` | The same as the Silence button of that alert |
 | `silenceUntil(time)` | `Promise<void>` | No noise until then: ms or a `Date`. `0` = ring again now |
 | `getSilencedUntil()` | `number` or `null` | |
 | `checkIn()` | `Promise<boolean>` | Reports to your server now |
@@ -137,7 +139,7 @@ TypeScript types are included.
 | | Ring on this phone | Your app | Other phones |
 | :--- | :--- | :--- | :--- |
 | **Silence** | Stops, or pauses with `snoozeMs` | Gets `silence` | Keep ringing |
-| **Open** | Stops, after unlocking | Opens at `url`, gets `open` | Keep ringing |
+| **Open** | Stops, after unlocking. A `persistent` alert rings on | Opens at `url`, gets `open` | Keep ringing |
 | **Your button** | Stops. With `waitForServer`, when the server agrees | Gets `button` or `refused` | Keep ringing |
 | **Time runs out** | Stops | Gets `timeout` | Each stops by its own clock |
 

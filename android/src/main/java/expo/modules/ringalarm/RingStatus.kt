@@ -1,5 +1,6 @@
 package expo.modules.ringalarm
 
+import android.app.ActivityManager
 import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
@@ -7,6 +8,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -16,17 +19,54 @@ import androidx.core.app.NotificationManagerCompat
 
 /** The phone settings that decide whether an alert is heard. */
 internal object RingStatus {
-  private val AUTOSTART_BRANDS = setOf("xiaomi", "redmi", "poco", "vivo", "iqoo", "oppo", "realme", "oneplus")
+  private val AUTOSTART_BRANDS = setOf(
+    "xiaomi", "redmi", "poco", "vivo", "iqoo", "oppo", "realme", "oneplus",
+    "huawei", "honor", "tecno", "infinix", "itel", "asus"
+  )
 
-  // These screens have no public API; the names are the makers' own.
+  // These screens have no public API; the names are the makers' own. Newer systems keep some of
+  // them to themselves, so each is checked first. Every package is also in the manifest's <queries>.
   private val AUTOSTART = listOf(
     "com.miui.securitycenter" to "com.miui.permcenter.autostart.AutoStartManagementActivity",
     "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
     "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager",
+    "com.oplus.safecenter" to "com.oplus.safecenter.startupapp.view.StartupAppListActivity",
+    "com.coloros.safecenter" to "com.coloros.safecenter.startupapp.StartupAppListActivity",
     "com.coloros.safecenter" to "com.coloros.safecenter.permission.startup.StartupAppListActivity",
     "com.oppo.safe" to "com.oppo.safe.permission.startup.StartupAppListActivity",
-    "com.oneplus.security" to "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"
-  )
+    "com.oneplus.security" to "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity",
+    "com.huawei.systemmanager" to "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+    "com.hihonor.systemmanager" to "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+    "com.transsion.phonemaster" to "com.cyin.himgr.autostart.AutoStartActivity",
+    "com.asus.mobilemanager" to "com.asus.mobilemanager.autostart.AutoStartActivity"
+  ).map { (pkg, screen) -> ComponentName(pkg, screen) }
+
+  private fun canOpen(c: Context, screen: ComponentName): Boolean = try {
+    val info = c.packageManager.getActivityInfo(screen, 0)
+    info.exported && info.isEnabled &&
+      (info.permission == null || c.checkSelfPermission(info.permission) == PackageManager.PERMISSION_GRANTED)
+  } catch (_: PackageManager.NameNotFoundException) {
+    false
+  }
+
+  /**
+   * "Total silence" mutes alarms, and so does a Do Not Disturb that lets only some things through
+   * when alarms are not among them. The system then mutes the alarm sound itself.
+   */
+  private fun mutesAlarms(c: Context, all: NotificationManager) =
+    all.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE ||
+      (all.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_PRIORITY &&
+        c.getSystemService(AudioManager::class.java).isStreamMute(AudioManager.STREAM_ALARM))
+
+  /** The person chose "Restricted": Android starts nothing of this app while it is closed. */
+  private fun isBackgroundRestricted(c: Context) =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+      c.getSystemService(ActivityManager::class.java).isBackgroundRestricted
+
+  /** Without Wi-Fi the app then cannot reach the server in the background. */
+  private fun isDataLimited(c: Context) =
+    c.getSystemService(ConnectivityManager::class.java).restrictBackgroundStatus ==
+      ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
 
   fun read(c: Context): Map<String, Any> {
     val all = c.getSystemService(NotificationManager::class.java)
@@ -46,8 +86,11 @@ internal object RingStatus {
         (canUseFullScreen(all) && xiaomiAllows(c, XIAOMI_SHOW_ON_LOCK_SCREEN) != false),
       "batteryUnrestricted" to
         c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName),
-      "totalSilence" to (all.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE),
+      "backgroundRestricted" to isBackgroundRestricted(c),
+      "dataSaver" to isDataLimited(c),
+      "totalSilence" to mutesAlarms(c, all),
       "needsAutostart" to needsAutostart,
+      "autostartScreen" to (needsAutostart && AUTOSTART.any { canOpen(c, it) }),
       "autostart" to autostart,
       "manufacturer" to Build.MANUFACTURER,
       "model" to Build.MODEL,
@@ -59,10 +102,14 @@ internal object RingStatus {
       "dnd".takeIf { status["totalSilence"] == true },
       "autostart".takeIf { autostart == "off" || autostart == "unknown" },
       "battery".takeIf { status["batteryUnrestricted"] == false },
+      "dataSaver".takeIf { status[it] == true },
       "fullScreen".takeIf { status[it] == false }
     )
     return status + ("problems" to problems)
   }
+
+  /** Also Redmi and POCO phones name it as their maker. */
+  private val isXiaomi = Build.MANUFACTURER.equals("xiaomi", ignoreCase = true)
 
   private fun canUseFullScreen(all: NotificationManager) =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || all.canUseFullScreenIntent()
@@ -73,7 +120,7 @@ internal object RingStatus {
 
   /** Null when the phone does not tell: another brand, or a system without this permission. */
   private fun xiaomiAllows(c: Context, op: Int): Boolean? {
-    if (!Build.MANUFACTURER.equals("xiaomi", ignoreCase = true)) return null
+    if (!isXiaomi) return null
     return try {
       val check = AppOpsManager::class.java
         .getMethod("checkOpNoThrow", Int::class.java, Int::class.java, String::class.java)
@@ -102,10 +149,17 @@ internal object RingStatus {
   fun openSettings(c: Context, kind: String): Boolean {
     val app = Uri.parse("package:${c.packageName}")
     val intents = when (kind) {
-      "notifications" -> listOf(
-        Intent("android.settings.APP_NOTIFICATION_SETTINGS")
-          .putExtra("android.provider.extra.APP_PACKAGE", c.packageName)
-      )
+      "notifications" -> {
+        val ofApp = Intent("android.settings.APP_NOTIFICATION_SETTINGS")
+        val ofChannel = Intent("android.settings.CHANNEL_NOTIFICATION_SETTINGS")
+          .putExtra("android.provider.extra.CHANNEL_ID", RingNotifications.CHANNEL)
+        // Allowed for the app, so it is our channel that is off.
+        val compat = NotificationManagerCompat.from(c)
+        val isChannelOff =
+          compat.getNotificationChannelCompat(RingNotifications.CHANNEL)?.importance == NotificationManagerCompat.IMPORTANCE_NONE
+        (if (compat.areNotificationsEnabled() && isChannelOff) listOf(ofChannel, ofApp) else listOf(ofApp))
+          .map { it.putExtra("android.provider.extra.APP_PACKAGE", c.packageName) }
+      }
       "fullScreen" ->
         if (!canUseFullScreen(c.getSystemService(NotificationManager::class.java))) {
           listOf(Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", app))
@@ -121,10 +175,18 @@ internal object RingStatus {
         if (c.checkSelfPermission(BATTERY) == PackageManager.PERMISSION_GRANTED) {
           listOf(Intent("android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", app))
         } else {
-          listOf(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+          listOfNotNull(
+            // The app's own battery page, where "Unrestricted" is. Older systems only have the list.
+            Intent("android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL", app)
+              // On a Xiaomi only the list changes what Android itself reports.
+              .takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isXiaomi },
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+          )
         }
+      "dataSaver" -> listOf(Intent(Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS, app))
       "dnd" -> listOf(Intent("android.settings.ZEN_MODE_SETTINGS"))
-      "autostart" -> AUTOSTART.map { (pkg, screen) -> Intent().setComponent(ComponentName(pkg, screen)) }
+      "autostart" -> AUTOSTART.filter { canOpen(c, it) }.map { Intent().setComponent(it) } +
+        listOf(Intent("miui.intent.action.OP_AUTO_START").addCategory(Intent.CATEGORY_DEFAULT)).filter { isXiaomi }
       else -> emptyList()
     }
     for (intent in intents + Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)) {

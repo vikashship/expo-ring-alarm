@@ -6,6 +6,22 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
   <uses-permission android:name="android.permission.WAKE_LOCK" />
   <uses-permission android:name="android.permission.VIBRATE" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+  <!-- The makers' own settings for autostart, see RingStatus.kt. -->
+  <queries>
+    <package android:name="com.asus.mobilemanager" />
+    <package android:name="com.coloros.safecenter" />
+    <package android:name="com.hihonor.systemmanager" />
+    <package android:name="com.huawei.systemmanager" />
+    <package android:name="com.iqoo.secure" />
+    <package android:name="com.miui.securitycenter" />
+    <package android:name="com.oneplus.security" />
+    <package android:name="com.oplus.safecenter" />
+    <package android:name="com.oppo.safe" />
+    <package android:name="com.transsion.phonemaster" />
+    <package android:name="com.vivo.permissionmanager" />
+  </queries>
 
   <application>
     <!-- Listens beside Firebase's own service, so any push library keeps working.

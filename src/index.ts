@@ -74,6 +74,12 @@ export interface RingAlert {
   snoozeMs?: number;
   /** Rings also while `silenceUntil` keeps the phone quiet. */
   ignoreSilence?: boolean;
+  /**
+   * Rings until one of your `buttons`, `stop` or `timeoutMs` ends it: opening the app does not, the
+   * volume comes back when someone turns it down, and Silence is only there with `snoozeMs`, as a
+   * pause. Your app must stop it.
+   */
+  persistent?: boolean;
   /** Your own values. They come back in actions and events. At most 4000 characters as JSON. */
   data?: Record<string, unknown>;
 }
@@ -107,6 +113,8 @@ export interface RingOptions {
 export interface ActiveAlert extends RingAlert {
   /** False while it is snoozed or the phone is silenced. */
   isRinging: boolean;
+  /** While it is snoozed: when it rings again, in ms. */
+  snoozedUntil?: number;
 }
 
 /** `refused`: your server said that a `waitForServer` button came too late. */
@@ -124,17 +132,26 @@ export interface RingAction {
   data?: Record<string, unknown>;
 }
 
-export type PhoneSetting = 'notifications' | 'fullScreen' | 'battery' | 'dnd' | 'autostart';
+export type PhoneSetting = 'notifications' | 'fullScreen' | 'battery' | 'dnd' | 'autostart' | 'dataSaver';
 
 export interface PhoneStatus {
   notifications: boolean;
   fullScreen: boolean;
   /** False: Android may delay a push while the phone sleeps. */
   batteryUnrestricted: boolean;
-  /** "Do not disturb: total silence" is on. It mutes alarms too. */
+  /** The person chose "Restricted" for this app: nothing rings while it is closed. */
+  backgroundRestricted: boolean;
+  /** Data Saver is on for this app: without Wi-Fi it reaches your server only while it is open. */
+  dataSaver: boolean;
+  /** Do Not Disturb mutes alarms too: "total silence", or one that does not let alarms through. */
   totalSilence: boolean;
   /** This brand stops closed apps unless the user allows autostart. */
   needsAutostart: boolean;
+  /**
+   * `openSettings('autostart')` can open the maker's own list. False: the system keeps it to itself,
+   * or has none, and the app's own settings page opens instead. Tell the user what to look for there.
+   */
+  autostartScreen: boolean;
   /**
    * `on` and `off` are read from the phone, which only Xiaomi, Redmi and POCO allow. Elsewhere it is
    * `unknown` until you call `setAutostartConfirmed(true)`, then `confirmed`.
@@ -156,6 +173,7 @@ interface NativeRingAlarm {
   getVolume(): number;
   reset(): Promise<void>;
   checkIn(): Promise<boolean>;
+  silence(id: string): Promise<void>;
   silenceUntil(until: number): Promise<void>;
   getSilencedUntil(): number;
   getAlerts(): string;
@@ -241,6 +259,11 @@ export async function checkIn(): Promise<boolean> {
  */
 export async function silenceUntil(until: number | Date): Promise<void> {
   await native?.silenceUntil(Number(until));
+}
+
+/** The same as the Silence button of this alert: a pause with `snoozeMs`, else its end. */
+export async function silence(id: string): Promise<void> {
+  await native?.silence(id);
 }
 
 /** When the silence ends, in ms, or `null` when the phone is not silenced. */

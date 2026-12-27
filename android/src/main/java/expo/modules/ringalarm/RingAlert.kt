@@ -65,6 +65,8 @@ internal data class RingAlert(
   /** Silence pauses the ring for this long instead of ending it. 0 = ends it. */
   val snoozeMs: Long,
   val ignoreSilence: Boolean,
+  /** Only a button, a stop or the timeout ends it. */
+  val persistent: Boolean,
   /** The app's own JSON object, as text. */
   val data: String,
   // Set on this phone, never by a push.
@@ -107,6 +109,7 @@ internal data class RingAlert(
     .put("fadeInMs", fadeInMs)
     .put("snoozeMs", snoozeMs)
     .put("ignoreSilence", ignoreSilence)
+    .put("persistent", persistent)
     .apply { if (data.isNotEmpty()) put("data", JSONObject(data)) }
 
   fun toStored(): JSONObject = toJson().put(
@@ -166,6 +169,7 @@ internal data class RingAlert(
         fadeInMs = o.optLong("fadeInMs").coerceIn(0, 60_000),
         snoozeMs = o.optLong("snoozeMs").coerceAtLeast(0),
         ignoreSilence = o.optBoolean("ignoreSilence"),
+        persistent = o.optBoolean("persistent"),
         data = o.optJSONObject("data")?.toString()?.takeIf { it.length <= MAX_DATA } ?: ""
       )
     }

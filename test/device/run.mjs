@@ -414,6 +414,57 @@ const tests = {
     await push({ action: 'stop', id: 'z' });
     await quiet();
   },
+  async 'a persistent alert rings on after Open and a lower volume, until its button'() {
+    await openApp();
+    await js('takeActions');
+    await js('configure', { volume: 80 });
+    await closeApp();
+    await screenOff();
+    await push({ id: 'k', title: 'Answer me', persistent: true, buttons: [accept] });
+    await showsRing();
+    await shows('Answer me', 'Accept', 'Open');
+    assert.ok(!(await texts()).includes('Silence'), 'without snoozeMs there is no pause');
+    await tap('Open');
+    await showsNoRing();
+    await openApp();
+    await rings();
+    const loud = await volume();
+    await sh('cmd audio set-volume 4 1');
+    await until('the volume comes back', async () => (await volume()) === loud, 15_000);
+    await js('silence', 'k');
+    await sleep(800);
+    assert.equal(await sounds(), 1, 'silence() cannot end it');
+    await tapNotification('Accept');
+    await quiet();
+    assert.deepEqual((await js('takeActions')).map((x) => [x.id, x.action, x.button]), [['k', 'open', undefined], ['k', 'button', 'accept']]);
+    await push({ id: 'k2', title: 'Nobody', persistent: true, timeoutMs: 9000 });
+    await rings();
+    await until('its time runs out', async () => (await sounds()) === 0, 25_000);
+  },
+  async 'several alerts are listed, and a pause of one ends on time'() {
+    await openApp();
+    await screenOff();
+    const pausing = { persistent: true, snoozeMs: 12_000, silenceLabel: 'Pause', buttons: [accept] };
+    await push({ id: 'm1', title: 'First', body: 'one', ...pausing });
+    await push({ id: 'm2', title: 'Second', body: 'two', ...pausing });
+    await showsRing();
+    await shows('First', 'Second', 'Pause');
+    await shot('several');
+    assert.match((await ringing()).text, /First[\s\S]*Second|Second[\s\S]*First/);
+    await js('silence', 'm1');
+    const until1 = (await js('getAlerts')).find((x) => x.id === 'm1').snoozedUntil;
+    assert.ok(until1 > Date.now() && until1 < Date.now() + 13_000);
+    assert.deepEqual(await js('getRingingIds'), ['m2']);
+    assert.equal(await sounds(), 1, 'the other one rings on');
+    await js('stop', 'm2');
+    await quiet();
+    await push({ id: 'm1', title: 'First', ...pausing }); // a repeated push keeps the pause
+    await until('it rings again', async () => (await sounds()) > 0, 20_000);
+    const late = Date.now() - until1;
+    assert.ok(late > -1500 && late < 4000, `${late} ms after the pause`);
+    await push({ action: 'stop', id: 'm1' });
+    await quiet();
+  },
   async 'silenceUntil keeps the phone quiet, except for ignoreSilence'() {
     await openApp();
     await js('ring', { id: 'q', title: 'Before' });

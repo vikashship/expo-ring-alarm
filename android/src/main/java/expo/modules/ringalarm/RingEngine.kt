@@ -99,7 +99,10 @@ internal object RingEngine {
   @Synchronized
   fun silence(c: Context, id: String) {
     val alert = RingStore.alerts(c).find { it.id == id } ?: return
-    if (alert.snoozeMs == 0L) return end(c, alert, "silence")
+    if (alert.snoozeMs == 0L) {
+      if (!alert.persistent) end(c, alert, "silence")
+      return
+    }
     val until = System.currentTimeMillis() + alert.snoozeMs
     record(c, alert, "silence")
     RingStore.setAlerts(c, RingStore.alerts(c).map { if (it.id == id) it.copy(snoozedUntil = until, hasRung = false) else it })
@@ -108,7 +111,8 @@ internal object RingEngine {
 
   @Synchronized
   fun opened(c: Context, id: String) {
-    RingStore.alerts(c).find { it.id == id }?.let { end(c, it, "open") }
+    val alert = RingStore.alerts(c).find { it.id == id } ?: return
+    if (alert.persistent) record(c, alert, "open") else end(c, alert, "open")
   }
 
   /** `onDone` runs on the main thread, only when the press worked. */
@@ -243,7 +247,7 @@ internal object RingEngine {
         if (top.bannerInApp) return@post
         // The system's sound belongs to its notification, so the service has to take over first.
         if (isAppVisible && RingNotifications.isFallbackShown(c)) refresh(c)
-        else RingNotifications.updateRinging(c, top, ringing.size)
+        else RingNotifications.updateRinging(c, ringing)
       }
     }
   }

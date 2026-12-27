@@ -14,7 +14,9 @@ if (problem) await RingAlarm.openSettings(problem);
 | `notifications` | `true` | No banner and no full screen | `'notifications'` |
 | `fullScreen` | `true` | Only a banner, also on the lock screen | `'fullScreen'` |
 | `batteryUnrestricted` | `true` | A sleeping phone may ring late | `'battery'` |
-| `totalSilence` | `false` | "Do not disturb: total silence" mutes alarms too | `'dnd'` |
+| `backgroundRestricted` | `false` | The battery is set to "Restricted": nothing rings while the app is closed | `'battery'` |
+| `dataSaver` | `false` | Without Wi-Fi an alert can come late | `'dataSaver'` |
+| `totalSilence` | `false` | Do Not Disturb mutes alarms too, with "Total silence" or without "Alarms" | `'dnd'` |
 | `autostart` | `notNeeded`, `on` or `confirmed` | The phone may stop a closed app, and pushes do not ring. See [autostart](#autostart) | `'autostart'` |
 
 `manufacturer`, `model` and `osVersion` help you to give the right instructions, and tell your support which phone it is.
@@ -25,6 +27,8 @@ if (problem) await RingAlarm.openSettings(problem);
 | Vivo, iQOO | Autostart, high background power use |
 | Oppo, Realme, OnePlus | Auto launch, background activity |
 | Samsung | Add the app to "Never sleeping apps" |
+| Huawei, Honor | App launch: "Manage manually" with all three switches |
+| Tecno, Infinix, itel, Asus | Autostart |
 
 Names differ between versions.
 
@@ -38,6 +42,8 @@ Some brands stop closed apps unless the user allows autostart. Android has no of
 | `on`, `off` | Read from the phone. Only Xiaomi, Redmi and Poco allow that |
 | `unknown` | The phone does not tell. Ask the user |
 | `confirmed` | The user told you that it is on |
+
+`autostartScreen` is false when the package found no such screen on this phone. `openSettings` then opens the app's own settings, so tell the user what to look for.
 
 ```js
 if (RingAlarm.getStatus()?.autostart === 'unknown') {

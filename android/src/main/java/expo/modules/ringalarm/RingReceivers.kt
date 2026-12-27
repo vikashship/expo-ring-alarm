@@ -5,6 +5,10 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 
 /** Gets every FCM message, also when the app is closed. Handles only those with "ringAlarm". */
 class RingPushReceiver : BroadcastReceiver() {
@@ -26,10 +30,7 @@ class RingActionReceiver : BroadcastReceiver() {
       SILENCE -> id?.let { RingEngine.silence(c, it) }
       PRESS -> id?.let { RingEngine.press(c, it, intent.getStringExtra(EXTRA_BUTTON) ?: "") }
       SHOW_AGAIN -> RingEngine.refresh(c)
-      WAKE -> {
-        RingEngine.endOverdue(c)
-        RingEngine.refresh(c)
-      }
+      WAKE -> RingWake.run(c)
     }
     RingServer.finishAfterSending(goAsync())
   }
@@ -47,6 +48,12 @@ class RingActionReceiver : BroadcastReceiver() {
 /** One timer for the next moment something changes by itself: a pause ends, or an alert runs out. */
 internal object RingWake {
   @Volatile private var scheduled = 0L
+  private val main = Handler(Looper.getMainLooper())
+
+  fun run(c: Context) {
+    RingEngine.endOverdue(c)
+    RingEngine.refresh(c)
+  }
 
   fun schedule(c: Context) {
     val now = System.currentTimeMillis()
@@ -60,8 +67,25 @@ internal object RingWake {
       c, 0, Intent(c, RingActionReceiver::class.java).setAction(RingActionReceiver.WAKE),
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
-    // Not exact, which would need a permission that Google Play limits.
-    if (next == 0L) alarms.cancel(intent) else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, intent)
+    main.removeCallbacksAndMessages(null)
+    if (next == 0L) alarms.cancel(intent) else set(alarms, next, intent)
+    // On time while the app runs and the phone is awake. The alarm is for all other cases.
+    if (next > 0) main.postDelayed({ run(c.applicationContext) }, next - now + 50)
     scheduled = next
+  }
+
+  /**
+   * Exact without asking for the permission that Google Play limits: Android also allows it to apps
+   * without battery limits. For others it can be up to a few minutes late.
+   */
+  private fun set(alarms: AlarmManager, at: Long, intent: PendingIntent) {
+    try {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()) {
+        return alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+      }
+    } catch (e: SecurityException) {
+      Log.w(RingEngine.TAG, "exact alarm refused", e)
+    }
+    alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
   }
 }

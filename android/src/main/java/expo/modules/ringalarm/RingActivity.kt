@@ -40,8 +40,11 @@ class RingActivity : Activity() {
 
   /** Everything the screen depends on. The same again means there is nothing to draw. */
   private data class Shown(
-    val alert: RingAlert, val count: Int, val locked: Boolean, val waiting: String?, val failure: String?
+    val alert: RingAlert, val others: List<RingAlert>, val locked: Boolean, val waiting: String?, val failure: String?
   )
+
+  /** The one the person picked from the list of others. */
+  private var chosen: String? = null
 
   // Follows the list: moves on to the next alert, or closes when nothing rings.
   private val follow = { render() }
@@ -115,9 +118,12 @@ class RingActivity : Activity() {
   private fun render() {
     if (isFinishing) return
     val alerts = RingStore.ringing(this)
-    val top = alerts.firstOrNull() ?: return finish()
+    val top = alerts.find { it.id == chosen } ?: alerts.firstOrNull() ?: return finish()
     val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
-    val now = Shown(top.copy(hasRung = true, receivedAt = 0, sentAt = 0), alerts.size, locked, RingEngine.waiting[top.id], RingEngine.failures[top.id])
+    // Without what changes with every repeated push but does not show.
+    val visible = { a: RingAlert -> a.copy(hasRung = true, receivedAt = 0, sentAt = 0) }
+    val others = alerts.filter { it.id != top.id }.map(visible)
+    val now = Shown(visible(top), others, locked, RingEngine.waiting[top.id], RingEngine.failures[top.id])
     if (now == shown) return
     shown = now
 
@@ -197,7 +203,9 @@ class RingActivity : Activity() {
       layoutParams = wrap(20)
       start()
     })
-    if (now.count > 1) addView(text("+${now.count - 1}", 15f, bold = true, top = 8))
+    now.others.take(RingNotifications.MAX_OTHERS).forEachIndexed { i, other -> addView(otherRow(other, now.locked, if (i == 0) 20 else 8)) }
+    val more = now.others.size - RingNotifications.MAX_OTHERS
+    if (more > 0) addView(text("+$more", 15f, bold = true, top = 8))
     now.failure?.let { why ->
       addView(text(why, 16f, bold = true, top = 16).apply {
         setTextColor(Color.BLACK)
@@ -209,6 +217,35 @@ class RingActivity : Activity() {
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE
       })
     }
+  }
+
+  /** Rings at the same time. A tap brings it to the front, with its own buttons. */
+  private fun otherRow(alert: RingAlert, locked: Boolean, top: Int) = LinearLayout(this).apply {
+    gravity = Gravity.CENTER_VERTICAL
+    minimumHeight = dp(52)
+    setPadding(dp(14), dp(8), dp(14), dp(8))
+    val shape = { fill: Int -> GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(fill) } }
+    background = RippleDrawable(ColorStateList.valueOf(ink(0x33)), shape(ink(0x26)), shape(Color.WHITE))
+    isFocusable = true
+    setOnClickListener {
+      chosen = alert.id
+      render()
+    }
+    addView(View(context).apply {
+      background = circle(RingConfig.color(context, alert)).apply { setStroke(dp(2), ink) }
+    }, square(16))
+    val words = listOf(alert.title, if (alert.isPrivate && locked) "" else alert.body).filter { it.isNotEmpty() }
+    addView(text(words.joinToString("\n"), 16f, bold = true, top = 0).apply {
+      gravity = Gravity.START
+      layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+    })
+    addView(ImageView(context).apply {
+      setImageResource(R.drawable.ring_alarm_open)
+      imageTintList = ColorStateList.valueOf(ink)
+    }, LinearLayout.LayoutParams(dp(18), dp(18)))
+    layoutParams = LinearLayout.LayoutParams(
+      LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+    ).apply { topMargin = dp(top) }
   }
 
   /** The app's logo, or a bell, with a wave spreading from it like a ringing phone. */
@@ -329,7 +366,7 @@ class RingActivity : Activity() {
     if (button.needsScreen) unlocked(go) else go()
   }
 
-  /** The ring goes on until the app really opens. */
+  /** The ring goes on until the app really opens, and a `persistent` one also after that. */
   private fun open(alert: RingAlert?) = unlocked {
     launch(alert?.url ?: "")
     if (alert != null) RingEngine.opened(applicationContext, alert.id)
