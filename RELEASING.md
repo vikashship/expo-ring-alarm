@@ -16,6 +16,8 @@ GitHub Actions builds each release from its tag, and npm shows which commit it c
 4. Approve the package on npmjs.com, or with `npm stage list expo-ring-alarm` and `npm stage approve <stage-id>` (npm 11.15 or newer).
 5. Publish the draft on the GitHub releases page.
 
+**README missing on npmjs.com?** npm's website [may not show it](https://github.com/npm/cli/issues/9405) for a release that was approved like this, although the package has it. Then publish the next version from your computer: after `npm version patch`, run `npm publish`, and only then `git push --follow-tags`. The workflow sees that it is already on npm and only drafts the GitHub release. Such a version has no signed provenance.
+
 Never reuse a version number. If a release is broken, publish a fix and run `npm deprecate expo-ring-alarm@<version> "Use <fixed version>"`.
 
 ## Once, before the second release

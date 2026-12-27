@@ -2,6 +2,10 @@
 
 What the numbers mean: [Compatibility and versions](https://github.com/vikashship/expo-ring-alarm/blob/master/docs/versions.md).
 
+## 0.2.1 (2026-12-27)
+
+The same code as 0.2.0. npm's website did not show the README of 0.2.0, so this version was published in another way.
+
 ## 0.2.0 (2026-12-27)
 
 Nothing to change in your code, and your server's pushes keep working. New:
