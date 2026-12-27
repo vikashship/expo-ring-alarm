@@ -2,7 +2,7 @@
 
 What the numbers mean: [Compatibility and versions](https://github.com/vikashship/expo-ring-alarm/blob/master/docs/versions.md).
 
-## Unreleased
+## 0.2.0 (2026-12-27)
 
 Nothing to change in your code, and your server's pushes keep working. New:
 
