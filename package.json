@@ -1,6 +1,6 @@
 {
   "name": "expo-ring-alarm",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Rings an Android phone like an incoming call, from a push or from JS, even when the app is closed, until someone stops it.",
   "main": "build/index.js",
   "types": "build/index.d.ts",
