@@ -35,6 +35,7 @@ The example uses a **copy** of the package. After changing the package, run `npm
 | `android/.../RingService.kt` | Plays the sound |
 | `android/.../RingActivity.kt` | The full screen |
 | `android/.../RingServer.kt` | Tells the app's server what happens |
+| `android/.../RingClock.kt` | Corrects the times in a push when the phone's clock is wrong |
 | `android/.../RingStatus.kt` | The phone's settings |
 | `test/device/run.mjs` | Tests everything on an emulator |
 | `docs/`, `example/` | Docs, and the app to try things in |

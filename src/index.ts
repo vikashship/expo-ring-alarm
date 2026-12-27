@@ -62,6 +62,8 @@ export interface RingAlert {
   textColor?: string;
   /** `false`: only a notification, also on a locked phone. */
   fullScreen?: boolean;
+  /** `false`: no banner on top of your own app while it is open. It still rings. Default true. */
+  bannerInApp?: boolean;
   /** On a locked phone `body` and `details` are hidden. `title` and `label` always show. */
   private?: boolean;
   /** `false` = none. Or your own pattern in ms: wait, vibrate, wait, vibrate... It repeats. */

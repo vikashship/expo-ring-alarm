@@ -2,6 +2,14 @@
 
 What the numbers mean: [Compatibility and versions](https://github.com/vikashship/expo-ring-alarm/blob/master/docs/versions.md).
 
+## 0.2.2 (2026-12-27)
+
+Nothing to change in your code.
+
+- Fixed: a phone whose clock was ahead by more than `timeoutMs` did not ring for a push with `startedAt`, and said nothing. One whose clock was behind rang for too long. The package now [corrects the time](https://github.com/vikashship/expo-ring-alarm/blob/master/docs/push.md#phones-with-a-wrong-clock) with your server's answers, or with Android's internet time from Android 13
+- New: `bannerInApp: false` keeps the banner off your own app while it is open. It still rings
+- The log says when a push does not ring because it is over
+
 ## 0.2.1 (2026-12-27)
 
 The same code as 0.2.0. npm's website did not show the README of 0.2.0, so this version was published in another way.

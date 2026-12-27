@@ -133,6 +133,15 @@ internal object RingStore {
     phone(c).edit().putString("autostartOn", if (confirmed) Build.FINGERPRINT else null).commit()
   }
 
+  /** The server's time when this phone started, and when that was learned. Null after a restart. */
+  fun serverStart(c: Context, boot: Int): Pair<Long, Long>? = phone(c).run {
+    if (boot < 0 || getInt("serverStartBoot", -1) != boot) null
+    else getLong("serverStart", 0) to getLong("serverStartLearned", 0)
+  }
+
+  fun setServerStart(c: Context, start: Long, learned: Long, boot: Int) = phone(c).edit()
+    .putLong("serverStart", start).putLong("serverStartLearned", learned).putInt("serverStartBoot", boot).apply()
+
   private const val STOPPED_AFTER_MS = 12 * 60 * 60 * 1000L
 
   /**

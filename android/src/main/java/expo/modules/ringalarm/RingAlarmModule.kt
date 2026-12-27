@@ -28,12 +28,12 @@ class RingAlarmModule : Module() {
       RingServer.resume(context)
     }
     OnActivityEntersForeground {
-      RingEngine.isAppVisible = true
+      RingEngine.setAppVisible(context, true)
       RingStatus.noticeStoppedApp(context)
     }
-    OnActivityEntersBackground { RingEngine.isAppVisible = false }
+    OnActivityEntersBackground { RingEngine.setAppVisible(context, false) }
     OnDestroy {
-      RingEngine.isAppVisible = false
+      appContext.reactContext?.let { RingEngine.setAppVisible(it.applicationContext, false) }
       RingEngine.onChange = null
     }
 

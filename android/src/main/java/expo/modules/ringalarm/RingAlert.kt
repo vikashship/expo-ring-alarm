@@ -56,6 +56,8 @@ internal data class RingAlert(
   val waitingLabel: String,
   val countdown: Boolean,
   val fullScreen: Boolean,
+  /** Also while the app itself is on the screen. */
+  val bannerInApp: Boolean,
   val isPrivate: Boolean,
   /** Pairs of wait and vibrate, in ms. Empty = none. */
   val vibrate: List<Long>,
@@ -99,6 +101,7 @@ internal data class RingAlert(
     .put("waitingLabel", waitingLabel)
     .put("countdown", countdown)
     .put("fullScreen", fullScreen)
+    .put("bannerInApp", bannerInApp)
     .put("private", isPrivate)
     .put("vibrate", JSONArray(vibrate))
     .put("fadeInMs", fadeInMs)
@@ -157,6 +160,7 @@ internal data class RingAlert(
         waitingLabel = o.text("waitingLabel"),
         countdown = o.optBoolean("countdown"),
         fullScreen = o.optBoolean("fullScreen", true),
+        bannerInApp = o.optBoolean("bannerInApp", true),
         isPrivate = o.optBoolean("private"),
         vibrate = vibration(o.opt("vibrate")),
         fadeInMs = o.optLong("fadeInMs").coerceIn(0, 60_000),

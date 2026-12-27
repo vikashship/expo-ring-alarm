@@ -59,6 +59,7 @@ The same fields work in `ring()`, in a push and in `defaults`.
 | `silenceLabel`, `openLabel`, `waitingLabel` | Words on the screen | The plugin's |
 | `countdown` | Shows the time left instead of the time waited. Needs Android 7 | `false` |
 | `fullScreen` | `false`: only a notification | `true` |
+| `bannerInApp` | `false`: [no banner over your own app](customize.md#while-your-app-is-open) while it is open | `true` |
 | `private` | Hides `body` and `details` on a locked phone | `false` |
 
 **How it rings**
@@ -69,7 +70,7 @@ The same fields work in `ring()`, in a push and in `defaults`.
 | `vibrate` | `false`, or a pattern in ms: wait, vibrate, wait, vibrate... | `true` |
 | `fadeInMs` | Gets louder over this time. At most 60 seconds | `0` |
 | `priority` | Highest rings first. With equal priority, the oldest | `0` |
-| `startedAt` | When it began, in ms. Shown as waiting time | When it arrives |
+| `startedAt` | When it began, in ms. Shown as waiting time. In a push it is server time, see [wrong clocks](push.md#phones-with-a-wrong-clock) | When it arrives |
 | `timeoutMs` | Stops this long after `startedAt`. `0` = never | 10 minutes |
 | `snoozeMs` | Silence pauses for this long instead of ending the ring | `0` |
 | `ignoreSilence` | Rings also during `silenceUntil` | `false` |

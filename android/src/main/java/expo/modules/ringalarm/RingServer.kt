@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -206,8 +207,10 @@ internal object RingServer {
       connection.doOutput = true
       used.headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
       connection.setRequestProperty("Content-Type", "application/json")
+      val asked = SystemClock.elapsedRealtime()
       connection.outputStream.use { it.write(body.toString().toByteArray()) }
       val code = connection.responseCode
+      RingClock.learn(c, connection.date, asked, SystemClock.elapsedRealtime())
       val text = (if (code < 400) connection.inputStream else connection.errorStream)?.use { input ->
         val out = ByteArrayOutputStream()
         val part = ByteArray(8 * 1024)

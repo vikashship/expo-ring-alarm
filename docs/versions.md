@@ -15,7 +15,7 @@ The package follows [semantic versioning](https://semver.org).
 
 | Change | Before 1.0 | From 1.0 |
 | :--- | :--- | :--- |
-| Fix, nothing to change in your code | 0.1.0 → 0.1.**1** | 1.0.0 → 1.0.**1** |
+| Fix or small addition, nothing to change in your code | 0.1.0 → 0.1.**1** | 1.0.0 → 1.0.**1** |
 | New feature | 0.1.0 → 0.**2**.0 | 1.0.0 → 1.**1**.0 |
 | Something you must change | 0.1.0 → 0.**2**.0, and the changelog says what | 1.0.0 → **2**.0.0 |
 

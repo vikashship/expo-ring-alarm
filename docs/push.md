@@ -149,6 +149,17 @@ Three rules:
 - **No `notification` field.** With it, Android shows an ordinary notification while the app is closed.
 - **`sentAt` on both ring and stop.** Pushes can arrive in the wrong order. With `sentAt`, a delayed "ring" cannot undo a newer "stop".
 
+### Phones with a wrong clock
+
+With `startedAt`, a push that arrives after `startedAt + timeoutMs` does not ring: it is over. On a phone whose clock is wrong, that could hit a new alert. So the package corrects `startedAt` when it knows the real time:
+
+| It knows the time from | When |
+| :--- | :--- |
+| The `Date` header of your server's answers | With [`configure({ server })`](server-events.md). Nearly every web server sends it |
+| Android's own internet time | Android 13 and newer |
+
+Otherwise it trusts the phone's clock. Without `startedAt` the clock does not matter, because the time then counts from when the push arrives.
+
 ## Try it with the example app
 
 1. Put a `google-services.json` for the package `expo.modules.ringalarm.example` in `example/`.

@@ -63,9 +63,12 @@ Do not save that answer yourself. The package forgets it when it may be wrong: a
 3. Is `ringAlarm` JSON **text**, not an object?
 4. Do `google-services.json` and the service account come from the same Firebase project?
 5. Was the app **Force stopped**? Android then blocks every push until it is opened again.
-6. Look at the log: `adb logcat -s RingAlarm`. A push that is ignored says why.
+6. Is the phone's clock right? See [phones with a wrong clock](push.md#phones-with-a-wrong-clock).
+7. Look at the log: `adb logcat -s RingAlarm`. A push that is ignored says why.
 
 **The wrong sound plays.** The name in `sound` does not exist, so the default plays. Check the [sound names](reference.md#plugin-options), and build again after adding a file.
+
+**The banner covers my app.** Set [`bannerInApp: false`](customize.md#while-your-app-is-open).
 
 **Only a banner, no full screen.** That is normal while the phone is unlocked. On a locked phone, check `getStatus().fullScreen`.
 

@@ -180,6 +180,9 @@ async function shot(name) {
   mkdirSync(SHOTS, { recursive: true });
   writeFileSync(`${SHOTS}/${name}.png`, await adb('exec-out', 'screencap', '-p'));
 }
+const hasBanner = async (title) => (await screen()).some((n) => n.text === title);
+const banner = (title) => until(`a banner "${title}"`, () => hasBanner(title), 20_000);
+const noBanner = (title) => until(`no banner "${title}"`, async () => !(await hasBanner(title)), 20_000);
 /** The screen changes colours a little, so nearly the same is good enough. */
 async function hasColor(x, y, color) {
   const raw = await adb('exec-out', 'screencap');
@@ -444,6 +447,77 @@ const tests = {
     await showsNoRing();
     assert.deepEqual((await js('takeActions')).map((a) => a.action), ['timeout']);
     assert.equal(await js('ring', { id: 'old', title: 'Too old', startedAt: Date.now() - 700_000 }), false);
+  },
+  async 'a phone with a wrong clock rings, and stops in time'() {
+    // Instead of the phone's clock, the server's is changed. That is the same for the phone.
+    const hour = 3600_000;
+    const serverIs = async (ms) => {
+      answer = () => ({ code: 200, headers: { Date: new Date(Date.now() + ms).toUTCString() } });
+      await js('checkIn');
+    };
+    try {
+      await withServer({ events: ['timeout'] });
+      await serverIs(-hour); // the phone is an hour ahead
+      await closeApp(); // it is remembered
+      await push({ id: 'over', title: 'Over', startedAt: Date.now() - hour - 40_000, timeoutMs: 30_000 });
+      await sleep(1000);
+      assert.equal(await sounds(), 0, 'what is over by the server\'s clock does not ring');
+      await push({ id: 'ahead', title: 'Ahead', startedAt: Date.now() - hour - 5000, timeoutMs: 40_000 });
+      await rings();
+      await openApp();
+      const [alert] = await js('getAlerts');
+      assert.ok(Math.abs(Date.now() - 5000 - alert.startedAt) < 60_000, 'startedAt is in the phone\'s time');
+      await until('it stops in time', async () => (await sounds()) === 0, 60_000);
+      await serverIs(hour); // the phone is an hour behind
+      await push({ id: 'behind', title: 'Behind', startedAt: Date.now() + hour - 5000, timeoutMs: 20_000 });
+      await rings();
+      await until('it stops in time', async () => (await sounds()) === 0, 40_000);
+      await js('ring', { id: 'own', title: 'From JS', startedAt: Date.now() - 5000, timeoutMs: 60_000 });
+      await rings(); // the app's own times are the phone's
+    } finally {
+      await openApp();
+      await withServer();
+      await serverIs(0);
+    }
+    const startedAt = Date.now() - 5000;
+    await push({ id: 'right', title: 'Right', startedAt });
+    await rings();
+    assert.equal((await js('getAlerts')).find((a) => a.id === 'right').startedAt, startedAt, 'a right clock changes nothing');
+  },
+  async 'bannerInApp: false keeps the banner off the app only while it is open'() {
+    await openApp();
+    await push({ id: 'usual', title: 'Usual' });
+    await banner('Usual');
+    await js('stopAll');
+    await quiet();
+    await js('configure', { defaults: { bannerInApp: false } });
+    await sleep(3000);
+    await push({ id: 'n', title: 'No banner' });
+    await rings();
+    await sleep(2500);
+    await shot('no-banner');
+    await noBanner('No banner');
+    assert.equal((await ringing()).id, RINGING, 'it is still in the notifications');
+    await home();
+    await banner('No banner');
+    assert.equal(await sounds(), 1);
+    await shot('banner-outside');
+    await openApp();
+    await noBanner('No banner');
+    assert.equal(await sounds(), 1, 'rings on');
+    await screenOff();
+    await until('the full screen is allowed again', async () => (await ringing()).fullScreen);
+    assert.equal(await sounds(), 1, 'rings on');
+    await push({ action: 'stopAll' });
+    await quiet();
+    await unlock();
+    await closeApp();
+    await push({ id: 'c', title: 'Closed app' });
+    await rings();
+    await banner('Closed app');
+    await openApp();
+    await noBanner('Closed app');
+    await rings();
   },
   async 'defaults: the alert wins, then configure()'() {
     await openApp();

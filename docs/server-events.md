@@ -72,6 +72,8 @@ await RingAlarm.reset(); // ends every alert, forgets the server, the key and wh
 | `408`, `425`, `429`, `5xx`, a redirect, or none within 8 seconds | Tries again later |
 | Other `4xx` | Drops the event |
 
+Each answer also tells the phone the right time, which helps [phones with a wrong clock](push.md#phones-with-a-wrong-clock).
+
 Redirects are not followed, so your key never goes to another address.
 
 ## A button that asks first

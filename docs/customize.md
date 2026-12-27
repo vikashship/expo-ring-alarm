@@ -8,6 +8,7 @@ Everything can be left out. Then you get a red screen with a bell, **Silence**, 
 
 - [Where to set things](#where-to-set-things)
 - [Look](#look)
+- [While your app is open](#while-your-app-is-open)
 - [Words and languages](#words-and-languages)
 - [Buttons](#buttons)
 - [Sound, volume and vibration](#sound-volume-and-vibration)
@@ -55,6 +56,23 @@ await RingAlarm.configure({
 | Your logo instead of the bell | Plugin `logo`: a square `.png`, 512 × 512 is enough. It is cut to a circle |
 | Your icon in the status bar | Plugin `icon`: a white `.png` on a transparent background, 96 × 96 |
 | No full screen, only a notification | `fullScreen: false` |
+
+## While your app is open
+
+The banner stays on top of the screen for as long as it rings, also over your own app. If your app shows the alert itself, turn the banner off there:
+
+```json
+"defaults": { "bannerInApp": false }
+```
+
+It still rings, and the notification is in the list when the user pulls it down. The banner comes back when the user leaves your app. Show the alert and a way to end it in your app:
+
+```js
+const [alert] = RingAlarm.getAlerts().filter((a) => a.isRinging);
+// Your own button: await RingAlarm.stop(alert.id)
+```
+
+Use [`addChangeListener`](reference.md#functions) to notice when it changes.
 
 ## Words and languages
 

@@ -39,12 +39,12 @@ internal object RingEngine {
     }
     when (val action = o.optString("action", "ring")) {
       "ring" -> {
-        val alert = RingConfig.alert(c, o) ?: run {
+        val alert = RingConfig.serverAlert(c, o) ?: run {
           Log.w(TAG, "push ignored: no \"id\"")
           return
         }
         RingServer.report(c, "received", alert)
-        ring(c, alert.copy(fromPush = true))
+        ring(c, alert)
       }
       "stop" -> stop(c, o.text("id", RingAlert.MAX_ID), o.optLong("sentAt"))
       "stopAll" -> stopAll(c, o.optLong("sentAt"))
@@ -56,7 +56,10 @@ internal object RingEngine {
   fun ring(c: Context, alert: RingAlert): Boolean {
     if (alert.sentAt > 0 && alert.sentAt <= RingStore.stoppedAt(c, alert.id)) return false
     val now = System.currentTimeMillis()
-    if (alert.isOver(now)) return false
+    if (alert.isOver(now)) {
+      Log.w(TAG, "does not ring: it was over ${(now - alert.endsAt) / 1000} s ago (startedAt + timeoutMs)")
+      return false
+    }
     val old = RingStore.alerts(c).find { it.id == alert.id }
     val next = alert.copy(
       receivedAt = now,
@@ -84,11 +87,11 @@ internal object RingEngine {
   /** The server's list of what should ring. Alerts that JS started, or that are newer than the question, stay. */
   @Synchronized
   fun reconcile(c: Context, alerts: JSONArray, askedAt: Long) {
-    val wanted = alerts.items(50) { (it as? JSONObject)?.let { o -> RingConfig.alert(c, o) } }
+    val wanted = alerts.items(50) { (it as? JSONObject)?.let { o -> RingConfig.serverAlert(c, o) } }
     val ids = wanted.map { it.id }.toSet()
     remove(c) { it.fromPush && it.receivedAt < askedAt && it.id !in ids }
     val here = RingStore.alerts(c).map { it.id }.toSet()
-    wanted.filter { it.id !in here }.forEach { ring(c, it.copy(fromPush = true)) }
+    wanted.filter { it.id !in here }.forEach { ring(c, it) }
   }
 
   // What the person does. JS reads it with takeActions(), the server gets it as an event.
@@ -227,6 +230,23 @@ internal object RingEngine {
 
   /** Set while the app itself is on the screen. */
   @Volatile var isAppVisible = false
+    private set
+
+  /** With `bannerInApp: false` the banner goes when the app comes to the front, and comes back after it. */
+  fun setAppVisible(c: Context, visible: Boolean) {
+    if (visible == isAppVisible) return
+    isAppVisible = visible
+    main.post {
+      synchronized(this) {
+        val ringing = RingStore.ringing(c)
+        val top = ringing.firstOrNull() ?: return@post
+        if (top.bannerInApp) return@post
+        // The system's sound belongs to its notification, so the service has to take over first.
+        if (isAppVisible && RingNotifications.isFallbackShown(c)) refresh(c)
+        else RingNotifications.updateRinging(c, top, ringing.size)
+      }
+    }
+  }
 
   /**
    * An app that targets Android 17 is muted there when its service was started from the background,

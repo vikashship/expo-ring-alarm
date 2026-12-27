@@ -116,7 +116,15 @@ internal object RingNotifications {
     if (top == null) {
       return NotificationCompat.Builder(c, CHANNEL).setSmallIcon(RingConfig.icon(c)).setSilent(true).build()
     }
-    return loud(c, CHANNEL, top).apply { if (count > 1) setSubText("+${count - 1}") }.build()
+    return loud(c, CHANNEL, top).apply {
+      if (!top.bannerInApp && RingEngine.isAppVisible) setSilent(true).setFullScreenIntent(null, false)
+      if (count > 1) setSubText("+${count - 1}")
+    }.build()
+  }
+
+  /** Changes the service's notification without starting the service again. */
+  fun updateRinging(c: Context, top: RingAlert, count: Int) {
+    if (manager(c).activeNotifications.any { it.id == RINGING_ID }) manager(c).notify(RINGING_ID, ringing(c, top, count))
   }
 
   /** The system repeats the sound itself, so this works without the service. */

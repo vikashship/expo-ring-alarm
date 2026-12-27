@@ -29,6 +29,12 @@ internal object RingConfig {
     return RingAlert.fromJson(o, all)
   }
 
+  /** An alert that the server wrote, so its times are the server's. */
+  fun serverAlert(c: Context, o: JSONObject): RingAlert? = alert(c, o)?.let {
+    val startedAt = if (o.optLong("startedAt") > 0) RingClock.toPhone(c, it.startedAt) else it.startedAt
+    it.copy(startedAt = startedAt, fromPush = true)
+  }
+
   fun setDefaults(c: Context, json: JSONObject?) {
     RingStore.setDefaults(c, json?.toString())
     defaults = null
