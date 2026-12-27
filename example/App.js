@@ -9,16 +9,20 @@ const SETTINGS = [
   ['fullScreen', 'Full screen', (s) => s.fullScreen],
   ['battery', 'No battery limits', (s) => s.batteryUnrestricted],
   ['dnd', 'Alarms not muted', (s) => !s.totalSilence],
+  ['autostart', 'Autostart', (s) => !s.problems.includes('autostart')],
 ];
 
 export default function App() {
   const [ringing, setRinging] = useState([]);
   const [actions, setActions] = useState([]);
+  const [volume, setVolume] = useState(RingAlarm.getVolume());
+  const [silencedUntil, setSilencedUntil] = useState(RingAlarm.getSilencedUntil());
   const [status, setStatus] = useState(RingAlarm.getStatus());
 
   useEffect(() => {
     const update = () => {
       setRinging(RingAlarm.getRingingIds());
+      setSilencedUntil(RingAlarm.getSilencedUntil());
       const taken = RingAlarm.takeActions(); // also what was done while the app was closed
       if (taken.length) setActions((old) => [...taken.reverse(), ...old]);
     };
@@ -31,6 +35,12 @@ export default function App() {
     ];
     return () => subscriptions.forEach((s) => s.remove());
   }, []);
+
+  const changeVolume = async () => {
+    const next = { null: 40, 40: 100, 100: null }[volume];
+    await RingAlarm.configure({ volume: next });
+    setVolume(next);
+  };
 
   const showToken = () =>
     getDevicePushTokenAsync()
@@ -54,12 +64,19 @@ export default function App() {
         <Button label="Ring in 5 s" onPress={() => RingAlarm.ringAfter(ALERTS[0], 5000)} />
         <Button label="Stop all" onPress={RingAlarm.stopAll} />
       </View>
+      <View style={styles.row}>
+        <Button label={`Volume: ${volume ? `${volume}%` : 'phone'}`} onPress={changeVolume} />
+        <Button
+          label={silencedUntil ? 'Ring again' : 'Quiet for 1 hour'}
+          onPress={() => RingAlarm.silenceUntil(silencedUntil ? 0 : Date.now() + 3600_000)}
+        />
+      </View>
 
       <Text style={styles.heading}>Activity</Text>
       <Text style={styles.muted}>Ringing: {ringing.join(', ') || 'nothing'}</Text>
       {actions.slice(0, 4).map((a) => (
         <Text key={`${a.id}${a.at}`} style={styles.muted}>
-          {a.id}: {a.action}
+          {a.id}: {a.button ?? a.action}
         </Text>
       ))}
 

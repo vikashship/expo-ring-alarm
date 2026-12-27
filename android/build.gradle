@@ -11,9 +11,11 @@ android {
   defaultConfig {
     versionCode 1
     versionName project.version
+    consumerProguardFiles 'consumer-rules.pro'
   }
 }
 
 dependencies {
   implementation 'androidx.core:core-ktx:1.17.0'
+  implementation 'androidx.work:work-runtime:2.10.5'
 }

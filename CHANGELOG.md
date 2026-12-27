@@ -2,6 +2,31 @@
 
 What the numbers mean: [Compatibility and versions](https://github.com/vikashship/expo-ring-alarm/blob/master/docs/versions.md).
 
+## Unreleased
+
+Nothing to change in your code, and your server's pushes keep working. New:
+
+- **Your own buttons**, up to two, such as Accept and Reject. They work with the app closed, can ask for unlocking, open the app, or ring on until your server agrees (`waitForServer`)
+- **Server events**: the phone tells your server what arrived, rang and was pressed, also while the app is closed and later when it was offline. Optional check-ins report the phone's settings and catch up on missed pushes
+- **`configure()`** for volume, defaults and the server, and `defaults` in the plugin
+- **Look**: `backgroundColor`, `textColor`, `logo`, `icon`, `countdown`, `fullScreen`, and words per alert
+- **Ring**: `fadeInMs`, `vibrate`, `snoozeMs`, and `silenceUntil()` with `ignoreSilence`
+- **`private`** hides details on a locked phone
+- `getAlerts()`, `getVolume()`, `reset()`, and `data` that comes back in actions
+- `getStatus()` tells whether autostart is on where the phone allows it, lists `problems`, and names the phone
+- Ready for apps that target Android 17, which mutes sounds started from the background
+
+Fixed:
+
+- **Open** lost the alert's `url` when Android had ended the app but still listed it in the recent apps
+- A ring that Android did not let start as a service went on after `timeoutMs`
+- The alarm volume was not put back when Android ended the app during a ring
+- `null` in a push was shown as the word "null"
+
+New dependency: `androidx.work`, for sending events later. New permission: `INTERNET`.
+
+Tested on Android 16 and 17 emulators with a minified release build and simulated pushes. Not yet tested with real pushes on real phones.
+
 ## 0.1.0 (2026-12-26)
 
 First version, for Android.

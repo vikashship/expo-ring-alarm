@@ -3,6 +3,10 @@ const fs = require('fs');
 const path = require('path');
 
 const FORMATS = ['.wav', '.mp3', '.ogg'];
+const COLOR = /^#[0-9a-f]{6}$/i;
+const PICTURES = { icon: 'ring_alarm_custom_icon.png', logo: 'ring_alarm_custom_logo.png' };
+// These belong to one alert, so they cannot be a default.
+const NO_DEFAULT = ['id', 'startedAt', 'sentAt', 'data'];
 const BATTERY = 'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS';
 const fail = (text) => {
   throw new Error(`expo-ring-alarm: ${text}`);
@@ -26,7 +30,17 @@ function check(props) {
   if (defaultSound && !names.includes(defaultSound)) {
     fail(`"defaultSound" is "${defaultSound}", but "sounds" has: ${names.join(', ') || 'nothing'}.`);
   }
-  if (color && !/^#[0-9a-f]{6}$/i.test(color)) fail('"color" must look like "#103264".');
+  if (color && !COLOR.test(color)) fail('"color" must look like "#103264".');
+  for (const key of Object.keys(PICTURES)) {
+    if (props[key] && path.extname(props[key]).toLowerCase() !== '.png') fail(`"${key}" must be a .png file.`);
+  }
+  const { defaults = {} } = props;
+  if (typeof defaults !== 'object' || Array.isArray(defaults)) fail('"defaults" must be an object with alert fields.');
+  const wrong = Object.keys(defaults).find((key) => NO_DEFAULT.includes(key));
+  if (wrong) fail(`"defaults" cannot have "${wrong}": it belongs to one alert.`);
+  for (const key of ['color', 'backgroundColor', 'textColor']) {
+    if (defaults[key] && !COLOR.test(defaults[key])) fail(`"defaults.${key}" must look like "#103264".`);
+  }
   if (minVolume !== undefined && !(minVolume >= 0 && minVolume <= 1)) fail('"minVolume" must be from 0 to 1.');
 }
 
@@ -40,6 +54,9 @@ const metaData = (props) =>
     SILENCE_LABEL: props.silenceLabel,
     OPEN_LABEL: props.openLabel,
     WAITING_LABEL: props.waitingLabel,
+    FAILED_LABEL: props.failedLabel,
+    QUIET_CHANNEL_NAME: props.quietChannelName,
+    DEFAULTS: props.defaults && JSON.stringify(props.defaults),
   }).filter(([, value]) => value !== undefined);
 
 function withRingAlarm(config, props) {
@@ -66,6 +83,16 @@ function withRingAlarm(config, props) {
         const from = path.resolve(projectRoot, sound);
         if (!fs.existsSync(from)) fail(`sound not found: ${sound}`);
         fs.copyFileSync(from, path.join(raw, resource(sound).file));
+      }
+      const drawable = path.join(platformProjectRoot, 'app/src/main/res/drawable-nodpi');
+      for (const [key, file] of Object.entries(PICTURES)) {
+        const to = path.join(drawable, file);
+        fs.rmSync(to, { force: true }); // from an earlier build, when the option was set
+        if (!props[key]) continue;
+        const from = path.resolve(projectRoot, props[key]);
+        if (!fs.existsSync(from)) fail(`${key} not found: ${props[key]}`);
+        fs.mkdirSync(drawable, { recursive: true });
+        fs.copyFileSync(from, to);
       }
       return mod;
     },

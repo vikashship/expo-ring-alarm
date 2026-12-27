@@ -4,6 +4,7 @@
 
 | expo-ring-alarm | Expo SDK | React Native | Android | How |
 | :--- | :--- | :--- | :--- | :--- |
+| 0.2 | 58 | 0.88 | 16, 17 | Emulator, minified release build, simulated pushes, [automatic device test](../test/device/run.mjs) |
 | 0.1 | 58 | 0.88 | 16 | Emulator, release build, simulated pushes |
 
 Other versions may work, but nobody has checked them yet. If you try one, a [phone report](https://github.com/vikashship/expo-ring-alarm/issues/new?template=phone.yml) helps everyone.
@@ -15,10 +16,10 @@ The package follows [semantic versioning](https://semver.org).
 | Change | Before 1.0 | From 1.0 |
 | :--- | :--- | :--- |
 | Fix, nothing to change in your code | 0.1.0 → 0.1.**1** | 1.0.0 → 1.0.**1** |
-| New feature | 0.1.0 → 0.1.**1** | 1.0.0 → 1.**1**.0 |
-| Something you must change | 0.1.0 → 0.**2**.0 | 1.0.0 → **2**.0.0 |
+| New feature | 0.1.0 → 0.**2**.0 | 1.0.0 → 1.**1**.0 |
+| Something you must change | 0.1.0 → 0.**2**.0, and the changelog says what | 1.0.0 → **2**.0.0 |
 
-`npx expo install` writes a range such as `^0.1.0` or `~0.1.0`. Both get only 0.1.x, so an update never brings a change you must act on.
+`npx expo install` writes a range such as `^0.1.0` or `~0.1.0`. Both get only 0.1.x, so 0.2.0 comes only when you ask for it.
 
 These count as the public API:
 
@@ -32,6 +33,6 @@ These count as the public API:
 
 1. Read the [changelog](../CHANGELOG.md).
 2. Run `npm install expo-ring-alarm@latest`.
-3. Build the app again. It has native code, so an over-the-air update is not enough.
+3. [Build the app again](install.md#build-choose-one-way). It has native code, so an over-the-air update is not enough.
 
 1.0 will come after the package has proved itself with real pushes on real phones from several brands.

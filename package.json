@@ -8,6 +8,7 @@
     "build",
     "android/src",
     "android/build.gradle",
+    "android/consumer-rules.pro",
     "app.plugin.js",
     "expo-module.config.json",
     "CHANGELOG.md"

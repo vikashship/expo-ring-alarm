@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.Settings
@@ -23,7 +24,8 @@ import kotlin.math.ceil
 class RingService : Service() {
   private var player: MediaPlayer? = null
   private var playing: Uri? = null
-  private var savedVolume: Int? = null
+  private var target = -1
+  private var vibrating: List<Long> = emptyList()
   private val handler = Handler(Looper.getMainLooper())
 
   private val watch = object : Runnable {
@@ -69,25 +71,53 @@ class RingService : Service() {
   }
 
   private fun play(alert: RingAlert) {
+    setAlarmVolume()
     val sound = RingConfig.sound(this, alert)
-    if (playing == sound && player?.isPlaying == true) return
-    player?.release()
-    raiseVolume()
     val attributes = AudioAttributes.Builder()
       .setUsage(AudioAttributes.USAGE_ALARM)
       .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
       .build()
-    // A broken file must not mean silence.
-    player = start(sound, attributes) ?: start(Settings.System.DEFAULT_ALARM_ALERT_URI, attributes)
-    playing = sound
+    if (playing != sound || player?.isPlaying != true) {
+      player?.release()
+      // A broken file must not mean silence.
+      player = start(sound, attributes) ?: start(Settings.System.DEFAULT_ALARM_ALERT_URI, attributes)
+      playing = sound
+      fadeIn(alert.fadeInMs)
+    }
+    vibrate(alert.vibrate, attributes)
+  }
 
+  private fun fadeIn(duration: Long) {
+    handler.removeCallbacks(fade)
+    if (duration <= 0) return
+    fadeStart = SystemClock.elapsedRealtime()
+    fadeMs = duration
+    fade.run()
+  }
+
+  private var fadeStart = 0L
+  private var fadeMs = 0L
+  private val fade = object : Runnable {
+    override fun run() {
+      val part = ((SystemClock.elapsedRealtime() - fadeStart).toFloat() / fadeMs).coerceIn(0f, 1f)
+      val level = 0.05f + 0.95f * part * part // people hear loudness in steps, not evenly
+      player?.setVolume(level, level)
+      if (part < 1f) handler.postDelayed(this, 200)
+    }
+  }
+
+  private fun vibrate(pattern: List<Long>, attributes: AudioAttributes) {
+    if (pattern == vibrating) return
+    vibrating = pattern
     val vibrator = getSystemService(Vibrator::class.java) ?: return
-    val pattern = longArrayOf(0, 700, 500)
+    vibrator.cancel()
+    if (pattern.isEmpty()) return
+    val times = pattern.toLongArray()
     @Suppress("DEPRECATION")
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0), attributes)
+      vibrator.vibrate(VibrationEffect.createWaveform(times, 0), attributes)
     } else {
-      vibrator.vibrate(pattern, 0, attributes)
+      vibrator.vibrate(times, 0, attributes)
     }
   }
 
@@ -108,14 +138,21 @@ class RingService : Service() {
     }
   }
 
-  /** An alarm volume near zero would make every alert silent. Put back afterwards. */
-  private fun raiseVolume() {
+  /**
+   * The volume that was chosen for the ring, or else at least `minVolume`: an alarm volume near zero
+   * would make every alert silent. Put back afterwards. Set once, so the volume keys still work.
+   */
+  private fun setAlarmVolume() {
     val audio = getSystemService(AudioManager::class.java)
-    val min = ceil(audio.getStreamMaxVolume(AudioManager.STREAM_ALARM) * RingConfig.minVolume(this)).toInt()
+    val max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+    val chosen = RingStore.volume(this)
+    val wanted = ceil(if (chosen > 0) max * chosen / 100.0 else max * RingConfig.minVolume(this)).toInt()
+    if (wanted == target) return
+    target = wanted
     val current = audio.getStreamVolume(AudioManager.STREAM_ALARM)
-    if (current >= min) return
-    if (savedVolume == null) savedVolume = current
-    setVolume(min)
+    if (current == wanted || (chosen == 0 && current > wanted)) return
+    if (RingStore.volumeBefore(this) < 0) RingStore.setVolumeBefore(this, current)
+    setVolume(wanted)
   }
 
   private fun setVolume(volume: Int) {
@@ -131,7 +168,11 @@ class RingService : Service() {
     player?.release()
     player = null
     getSystemService(Vibrator::class.java)?.cancel()
-    savedVolume?.let { setVolume(it) }
+    val before = RingStore.volumeBefore(this)
+    if (before >= 0) {
+      setVolume(before)
+      RingStore.setVolumeBefore(this, -1)
+    }
     super.onDestroy()
   }
 }

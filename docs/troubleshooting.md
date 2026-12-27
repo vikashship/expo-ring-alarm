@@ -5,8 +5,8 @@
 Android has several settings that can keep a phone quiet. Check them after login and send the user to the right screen:
 
 ```js
-const status = RingAlarm.getStatus();
-if (status && !status.fullScreen) await RingAlarm.openSettings('fullScreen');
+const [problem] = RingAlarm.getStatus()?.problems ?? []; // the most important one
+if (problem) await RingAlarm.openSettings(problem);
 ```
 
 | `getStatus()` | Should be | Otherwise | `openSettings` |
@@ -15,7 +15,9 @@ if (status && !status.fullScreen) await RingAlarm.openSettings('fullScreen');
 | `fullScreen` | `true` | Only a banner, also on the lock screen | `'fullScreen'` |
 | `batteryUnrestricted` | `true` | A sleeping phone may ring late | `'battery'` |
 | `totalSilence` | `false` | "Do not disturb: total silence" mutes alarms too | `'dnd'` |
-| `needsAutostart` | | `true` on brands that stop closed apps. Android cannot tell whether autostart is allowed, so ask the user | `'autostart'` |
+| `autostart` | `notNeeded`, `on` or `confirmed` | The phone may stop a closed app, and pushes do not ring. See [autostart](#autostart) | `'autostart'` |
+
+`manufacturer`, `model` and `osVersion` help you to give the right instructions, and tell your support which phone it is.
 
 | Brand | Also allow |
 | :--- | :--- |
@@ -26,11 +28,32 @@ if (status && !status.fullScreen) await RingAlarm.openSettings('fullScreen');
 
 Names differ between versions.
 
+### Autostart
+
+Some brands stop closed apps unless the user allows autostart. Android has no official way to ask whether it is on:
+
+| `autostart` | Meaning |
+| :--- | :--- |
+| `notNeeded` | This brand has no such setting |
+| `on`, `off` | Read from the phone. Only Xiaomi, Redmi and Poco allow that |
+| `unknown` | The phone does not tell. Ask the user |
+| `confirmed` | The user told you that it is on |
+
+```js
+if (RingAlarm.getStatus()?.autostart === 'unknown') {
+  await RingAlarm.openSettings('autostart');
+  // Back in your app, ask "Did you turn it on?", and only after a yes:
+  RingAlarm.setAutostartConfirmed(true);
+}
+```
+
+Do not save that answer yourself. The package forgets it when it may be wrong: after a system update, and when [check-ins](server-events.md#check-in) show that the phone stopped the app.
+
 ## It does not ring
 
 **From JS**
 
-1. Is `RingAlarm.isSupported` true? If not, this is Expo Go, or the app was not built again after installing.
+1. Is `RingAlarm.isSupported` true? If not, this is Expo Go, or the app was not [built again](install.md) after installing.
 2. Is the notification permission allowed?
 
 **From a push**
@@ -47,6 +70,18 @@ Names differ between versions.
 **Only a banner, no full screen.** That is normal while the phone is unlocked. On a locked phone, check `getStatus().fullScreen`.
 
 **It rings without the full screen and cannot raise the volume.** Android did not allow the ringing service to start, usually because the push was not high priority. A repeating alarm notification rings instead.
+
+**A button with `waitForServer` works at once, or never.** At once: `configure({ server })` was not called, and the log says so. Never: look at your server's answer, the log shows its status code.
+
+**It rings late after a pause.** Android wakes a sleeping phone only at certain moments, see [How long it rings](customize.md#how-long-it-rings).
+
+## Android 17
+
+This matters once your app **targets** Android 17 (API 37). Expo SDK 58 targets 36.
+
+Such an app may not play a sound from the background, even when a push started it. The package then lets Android play your sound as a notification sound. It rings and repeats, but `volume`, `minVolume` and `fadeInMs` do not work until the full screen or your app is visible, and opening the notification shade can end the sound.
+
+If your app has the "Alarms & reminders" permission, everything works as before. Add `android.permission.SCHEDULE_EXACT_ALARM` to `android.permissions` in your app config, and ask the user to allow it. Google Play has [rules](https://developer.android.com/about/versions/14/changes/schedule-exact-alarms) for it.
 
 ## What no app can do
 

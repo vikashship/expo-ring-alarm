@@ -8,6 +8,10 @@ export const ALERTS = [
     details: ['Blue Cafe', '2 × Pizza, 1 × Cola', '$18.50'],
     sound: 'chime',
     color: '#1D4ED8',
+    buttons: [
+      { id: 'accept', label: 'Accept', icon: 'check', color: '#15803D' },
+      { id: 'reject', label: 'Reject', icon: 'close', color: '#B91C1C' },
+    ],
   },
   {
     id: 'ride-77',
@@ -17,6 +21,10 @@ export const ALERTS = [
     details: ['14 km', '$22.00'],
     color: '#047857',
     timeoutMs: 30_000,
+    countdown: true,
+    fadeInMs: 8000,
+    buttons: [{ id: 'take', label: 'Take this ride', icon: 'check', unlock: true, opensApp: true }],
+    showOpen: false,
   },
   {
     id: 'incident-9',
@@ -27,6 +35,8 @@ export const ALERTS = [
     color: '#B91C1C',
     priority: 10,
     timeoutMs: 0,
+    ignoreSilence: true,
+    vibrate: [0, 300, 150, 300, 150, 900],
   },
   {
     id: 'door-3',
@@ -34,7 +44,12 @@ export const ALERTS = [
     title: 'Back door opened',
     body: 'Outside working hours',
     details: ['Warehouse 2'],
+    backgroundColor: '#FFF7ED',
+    textColor: '#7C2D12',
     color: '#C2410C',
     priority: 5,
+    private: true,
+    silenceLabel: 'In a minute',
+    snoozeMs: 60_000,
   },
 ].map((alert) => ({ ...alert, url: `ringalarmexample://alert/${alert.id}` }));

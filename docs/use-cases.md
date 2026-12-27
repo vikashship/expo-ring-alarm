@@ -34,9 +34,19 @@ async function onAccepted(order) {
 
 **Open** on one phone stops only that phone. The others go on until your server sends `stop`, so an order that was opened but not accepted is not forgotten.
 
+### Accept from the lock screen
+
+Add a button that asks your server first. It rings on until the server agrees, so two people cannot accept the same order:
+
+```js
+buttons: [{ id: 'accept', label: 'Accept', icon: 'check', color: '#15803D', waitForServer: true }],
+```
+
+This needs [server events](server-events.md), where you also find the server's part.
+
 ## Ring again when nobody acted
 
-Silence ends the ring on that phone. To make sure someone acts, send the alert again until it is handled:
+Silence ends the ring on that phone. With `snoozeMs: 60_000` it only pauses for a minute. To make sure someone acts, send the alert again until it is handled:
 
 ```js
 // Server, in a job that runs every minute
@@ -55,6 +65,7 @@ await sendRingAlarm([driver.token], {
   label: 'New ride',
   title: 'Pickup in 4 min',
   body: 'Central Station to Airport',
+  countdown: true, // shows the time left
   timeoutMs: 30_000, // then it stops, and the app gets the action "timeout"
   startedAt: ride.offeredAt, // counts the time the push needed too
   url: `myapp://rides/${ride.id}`,
@@ -109,12 +120,12 @@ export function useRingActions(onAction) {
 // useRingActions(report);
 ```
 
-If the app is closed, your server hears about "silence" the next time the app opens. Do not count on it to decide whether someone has seen an alert.
+This runs only while your app runs, so your server hears about "silence" the next time the app opens. To hear it at once, use [server events](server-events.md).
 
 ## Log out
 
 ```js
-await RingAlarm.stopAll();
+await RingAlarm.reset(); // ends every alert and forgets the server's key
 await api.deleteToken(token); // otherwise this phone keeps ringing
 ```
 

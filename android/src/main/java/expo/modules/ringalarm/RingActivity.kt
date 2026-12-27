@@ -15,8 +15,6 @@ import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
 import android.text.TextUtils
 import android.util.Log
@@ -27,6 +25,7 @@ import android.widget.Chronometer
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
@@ -36,18 +35,16 @@ import androidx.core.view.WindowInsetsCompat
 
 /** The full screen, also over the lock screen. Plain Android views, so it needs no JS. */
 class RingActivity : Activity() {
-  private val handler = Handler(Looper.getMainLooper())
-  private var shown: RingAlert? = null
-  private var shownCount = 0
+  private var shown: Shown? = null
   private var pulse: ValueAnimator? = null
 
+  /** Everything the screen depends on. The same again means there is nothing to draw. */
+  private data class Shown(
+    val alert: RingAlert, val count: Int, val locked: Boolean, val waiting: String?, val failure: String?
+  )
+
   // Follows the list: moves on to the next alert, or closes when nothing rings.
-  private val follow = object : Runnable {
-    override fun run() {
-      render()
-      if (!isFinishing) handler.postDelayed(this, 500)
-    }
-  }
+  private val follow = { render() }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -67,53 +64,79 @@ class RingActivity : Activity() {
       window.statusBarColor = Color.TRANSPARENT
       window.navigationBarColor = Color.TRANSPARENT
     }
-    WindowCompat.getInsetsController(window, window.decorView).apply {
-      isAppearanceLightStatusBars = false
-      isAppearanceLightNavigationBars = false
-    }
-    openIfAsked(intent)
+    if (savedInstanceState == null) actIfAsked(intent) // not again after Android recreated the screen
   }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
-    openIfAsked(intent)
+    actIfAsked(intent)
   }
 
-  /** The notification's Open goes through here: Android forbids it from a receiver. */
-  private fun openIfAsked(intent: Intent) {
-    if (intent.action != OPEN) return
-    val alert = RingStore.ringing(this).find { it.id == intent.getStringExtra(RingActionReceiver.EXTRA_ID) }
-    open(alert)
+  /** Notification buttons that unlock or open the app go through here: a receiver may not. */
+  private fun actIfAsked(intent: Intent) {
+    val alert = RingStore.alerts(this).find { it.id == intent.getStringExtra(RingActionReceiver.EXTRA_ID) }
+    when (intent.action) {
+      OPEN -> open(alert)
+      PRESS -> {
+        val button = alert?.buttons?.find { it.id == intent.getStringExtra(RingActionReceiver.EXTRA_BUTTON) }
+        if (alert != null && button != null) press(alert, button)
+      }
+    }
   }
 
   override fun onStart() {
     super.onStart()
     isVisible = true
+    RingEngine.onScreenChange = follow
+    // Now the service may play, with the chosen volume and the rest.
+    if (RingNotifications.isFallbackShown(this)) RingEngine.refresh(applicationContext)
     pulse?.start()
-    handler.post(follow)
+    render()
+  }
+
+  /** Also when the phone was unlocked meanwhile: a private alert may show everything now. */
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) render()
   }
 
   override fun onStop() {
     isVisible = false
-    handler.removeCallbacksAndMessages(null)
+    if (RingEngine.onScreenChange === follow) RingEngine.onScreenChange = null
     pulse?.cancel()
     super.onStop()
   }
 
+  override fun onDestroy() {
+    pulse?.cancel()
+    super.onDestroy()
+  }
+
   private fun render() {
+    if (isFinishing) return
     val alerts = RingStore.ringing(this)
     val top = alerts.firstOrNull() ?: return finish()
-    if (top == shown && alerts.size == shownCount) return
-    shown = top
-    shownCount = alerts.size
+    val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+    val now = Shown(top.copy(hasRung = true, receivedAt = 0, sentAt = 0), alerts.size, locked, RingEngine.waiting[top.id], RingEngine.failures[top.id])
+    if (now == shown) return
+    shown = now
 
     val color = RingConfig.color(this, top)
+    val plain = RingConfig.parse(top.backgroundColor)
+    ink = RingConfig.parse(top.textColor)
+      ?: if (plain != null && ColorUtils.calculateLuminance(plain) > 0.45) Color.BLACK else Color.WHITE
+    WindowCompat.getInsetsController(window, window.decorView).apply {
+      val isLight = ColorUtils.calculateLuminance(ink) < 0.5
+      isAppearanceLightStatusBars = isLight
+      isAppearanceLightNavigationBars = isLight
+    }
     val root = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       // Darker than the alert colour, so white text is readable on any of them.
       background = GradientDrawable(
         GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(ColorUtils.blendARGB(color, Color.BLACK, 0.25f), ColorUtils.blendARGB(color, Color.BLACK, 0.6f))
+        if (plain != null) intArrayOf(plain, plain)
+        else intArrayOf(ColorUtils.blendARGB(color, Color.BLACK, 0.25f), ColorUtils.blendARGB(color, Color.BLACK, 0.6f))
       )
     }
     ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
@@ -121,59 +144,89 @@ class RingActivity : Activity() {
       view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
       insets
     }
-    // Long text scrolls; the two buttons always stay in view.
+    // Long text scrolls; the buttons always stay in view.
     root.addView(
       ScrollView(this).apply {
         isFillViewport = true
         isVerticalScrollBarEnabled = false
-        addView(content(top, alerts.size))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) defaultFocusHighlightEnabled = false
+        addView(content(now))
       },
       LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
     )
+    if (top.buttons.isNotEmpty()) root.addView(ownButtons(now, color))
     root.addView(buttons(top, color))
     setContentView(root)
   }
 
-  private fun content(alert: RingAlert, count: Int) = LinearLayout(this).apply {
+  private var ink = Color.WHITE
+  private fun ink(alpha: Int) = ColorUtils.setAlphaComponent(ink, alpha)
+
+  private fun content(now: Shown) = LinearLayout(this).apply {
+    val alert = now.alert
+    val hidden = alert.isPrivate && now.locked
     orientation = LinearLayout.VERTICAL
     gravity = Gravity.CENTER
     setPadding(dp(24), dp(16), dp(24), dp(16))
-    addView(bell())
+    addView(picture())
     if (alert.label.isNotEmpty()) {
       addView(text(alert.label, 15f, bold = true, top = 16).apply {
         background = GradientDrawable().apply {
           cornerRadius = dp(20).toFloat()
-          setColor(0x33FFFFFF)
+          setColor(ink(0x33))
         }
         setPadding(dp(14), dp(6), dp(14), dp(6))
       })
     }
     addView(text(alert.title, 30f, bold = true, top = 12))
-    if (alert.body.isNotEmpty()) addView(text(alert.body, 17f, top = 6))
-    alert.details.forEachIndexed { i, line ->
+    if (alert.body.isNotEmpty() && !hidden) addView(text(alert.body, 17f, top = 6))
+    if (!hidden) alert.details.forEachIndexed { i, line ->
       addView(text(line, 20f, bold = true, top = if (i == 0) 20 else 4).apply {
         maxLines = 4
         ellipsize = TextUtils.TruncateAt.END
       })
     }
     addView(Chronometer(context).apply {
-      base = SystemClock.elapsedRealtime() - (System.currentTimeMillis() - alert.startedAt).coerceAtLeast(0)
-      format = RingConfig.waitingLabel(context).replace("%", "%%") + " %s"
+      val left = alert.countdown && alert.endsAt > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+      val from = if (left) alert.endsAt else alert.startedAt.coerceAtMost(System.currentTimeMillis())
+      base = SystemClock.elapsedRealtime() + (from - System.currentTimeMillis())
+      if (left && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) isCountDown = true
+      format = RingConfig.waitingLabel(context, alert).replace("%", "%%") + " %s"
       textSize = 16f
-      setTextColor(0xDDFFFFFF.toInt())
+      setTextColor(ink(0xDD))
       layoutParams = wrap(20)
       start()
     })
-    if (count > 1) addView(text("+${count - 1}", 15f, bold = true, top = 8))
+    if (now.count > 1) addView(text("+${now.count - 1}", 15f, bold = true, top = 8))
+    now.failure?.let { why ->
+      addView(text(why, 16f, bold = true, top = 16).apply {
+        setTextColor(Color.BLACK)
+        background = GradientDrawable().apply {
+          cornerRadius = dp(12).toFloat()
+          setColor(0xFFFDE68A.toInt())
+        }
+        setPadding(dp(14), dp(10), dp(14), dp(10))
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE
+      })
+    }
   }
 
-  /** A bell with a wave spreading from it, like a ringing phone. */
-  private fun bell(): View {
-    val wave = View(this).apply { background = circle(0x55FFFFFF) }
+  /** The app's logo, or a bell, with a wave spreading from it like a ringing phone. */
+  private fun picture(): View {
+    val logo = RingConfig.logo(this)
+    val wave = View(this).apply { background = circle(ink(0x55)) }
     val icon = ImageView(this).apply {
-      setImageResource(R.drawable.ring_alarm_bell)
-      background = circle(0x40FFFFFF)
-      setPadding(dp(22), dp(22), dp(22), dp(22))
+      if (logo != null) {
+        setImageResource(logo)
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        background = circle(Color.WHITE)
+        clipToOutline = true
+      } else {
+        setImageResource(R.drawable.ring_alarm_bell)
+        imageTintList = ColorStateList.valueOf(ink)
+        background = circle(ink(0x40))
+        setPadding(dp(22), dp(22), dp(22), dp(22))
+      }
     }
     pulse?.cancel()
     pulse = ObjectAnimator.ofPropertyValuesHolder(
@@ -193,14 +246,60 @@ class RingActivity : Activity() {
     }
   }
 
+  /** The app's own buttons, wide, above Silence and Open. */
+  private fun ownButtons(now: Shown, color: Int) = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    setPadding(dp(24), dp(4), dp(24), dp(12))
+    for (b in now.alert.buttons) {
+      val own = RingConfig.parse(b.color)
+      val fill = own ?: ink
+      val tint = when {
+        own == null -> if (ink == Color.WHITE) ColorUtils.blendARGB(color, Color.BLACK, 0.25f) else Color.WHITE
+        ColorUtils.calculateLuminance(own) > 0.45 -> Color.BLACK
+        else -> Color.WHITE
+      }
+      val shape = { fillColor: Int -> GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(fillColor) } }
+      addView(LinearLayout(context).apply {
+        gravity = Gravity.CENTER
+        minimumHeight = dp(60)
+        setPadding(dp(16), dp(10), dp(16), dp(10))
+        background = RippleDrawable(ColorStateList.valueOf(0x33000000), shape(fill), shape(Color.WHITE))
+        contentDescription = b.label
+        isFocusable = true
+        // One answer at a time.
+        isEnabled = now.waiting == null
+        alpha = if (now.waiting == null || now.waiting == b.id) 1f else 0.45f
+        if (now.waiting == b.id) {
+          addView(ProgressBar(context).apply { indeterminateTintList = ColorStateList.valueOf(tint) }, square(24))
+        } else {
+          RingConfig.buttonIcon(b.icon)?.let { icon ->
+            addView(ImageView(context).apply {
+              setImageResource(icon)
+              imageTintList = ColorStateList.valueOf(tint)
+            }, square(24))
+          }
+        }
+        addView(text(b.label, 19f, bold = true, top = 0).apply { setTextColor(tint) })
+        setOnClickListener { press(now.alert, b) }
+      }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        .apply { topMargin = dp(10) })
+    }
+  }
+
+  private fun square(size: Int) = LinearLayout.LayoutParams(dp(size), dp(size)).apply { marginEnd = dp(10) }
+
   private fun buttons(alert: RingAlert, color: Int) = LinearLayout(this).apply {
     setPadding(dp(16), dp(8), dp(16), dp(24))
     val half = { LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }
-    addView(button(RingConfig.silenceLabel(context), R.drawable.ring_alarm_silence, 0x40FFFFFF, Color.WHITE) {
-      RingEngine.act(applicationContext, alert.id, "silence")
-      render()
-    }, half())
-    addView(button(RingConfig.openLabel(context), R.drawable.ring_alarm_open, Color.WHITE, color) { open(alert) }, half())
+    if (RingNotifications.canSilence(alert)) {
+      addView(button(RingConfig.silenceLabel(context, alert), R.drawable.ring_alarm_silence, ink(0x40), ink) {
+        RingEngine.silence(applicationContext, alert.id)
+      }, half())
+    }
+    if (alert.showOpen) {
+      val tint = if (ink == Color.WHITE) color else Color.WHITE
+      addView(button(RingConfig.openLabel(context, alert), R.drawable.ring_alarm_open, ink, tint) { open(alert) }, half())
+    }
   }
 
   private fun button(label: String, icon: Int, fill: Int, tint: Int, onClick: () -> Unit) =
@@ -220,28 +319,46 @@ class RingActivity : Activity() {
       addView(text(label, 17f, bold = true, top = 10))
     }
 
-  /** Asks to unlock first. The ring goes on until the app really opens. */
-  private fun open(alert: RingAlert?) {
+  private fun press(alert: RingAlert, button: RingButton) {
+    val go = {
+      RingEngine.press(applicationContext, alert.id, button.id) {
+        if (button.opensApp) launch(button.url.ifEmpty { alert.url })
+        render()
+      }
+    }
+    if (button.needsScreen) unlocked(go) else go()
+  }
+
+  /** The ring goes on until the app really opens. */
+  private fun open(alert: RingAlert?) = unlocked {
+    launch(alert?.url ?: "")
+    if (alert != null) RingEngine.opened(applicationContext, alert.id)
+    finish()
+  }
+
+  /** Asks to unlock first. Nothing happens when the person does not. */
+  private fun unlocked(work: () -> Unit) {
     val keyguard = getSystemService(KeyguardManager::class.java)
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !keyguard.isKeyguardLocked) return openNow(alert)
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !keyguard.isKeyguardLocked) return work()
     keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-      override fun onDismissSucceeded() = openNow(alert)
+      override fun onDismissSucceeded() = work()
     })
   }
 
-  private fun openNow(alert: RingAlert?) {
+  private fun launch(url: String) {
     val app = packageManager.getLaunchIntentForPackage(packageName)
     // Limited to this app, so a push can never open anything else.
-    val link = alert?.url?.ifEmpty { null }
+    val link = url.ifEmpty { null }
       ?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it)).setPackage(packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+    // Android may have ended the app and kept it in the recent apps. It would then come back as it
+    // was started before, and React Native would never see the link. So it starts fresh.
+    if (RingEngine.onChange == null) link?.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
     try {
       (link ?: app)?.let { startActivity(it) }
     } catch (e: ActivityNotFoundException) {
-      Log.w(RingEngine.TAG, "this app does not open ${alert?.url}", e)
+      Log.w(RingEngine.TAG, "this app has no screen for the alert's url")
       app?.let { startActivity(it) }
     }
-    if (alert != null) RingEngine.act(applicationContext, alert.id, "open")
-    finish()
   }
 
   private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -259,7 +376,7 @@ class RingActivity : Activity() {
     text = value
     textSize = size
     gravity = Gravity.CENTER
-    setTextColor(Color.WHITE)
+    setTextColor(ink)
     if (bold) setTypeface(typeface, Typeface.BOLD)
     layoutParams = wrap(top)
   }
@@ -267,6 +384,7 @@ class RingActivity : Activity() {
   companion object {
     const val SHOW = "expo.modules.ringalarm.SHOW"
     const val OPEN = "expo.modules.ringalarm.OPEN"
+    const val PRESS = "expo.modules.ringalarm.PRESS"
 
     @Volatile var isVisible = false
       private set

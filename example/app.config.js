@@ -12,5 +12,9 @@ module.exports = {
     package: 'expo.modules.ringalarm.example',
     ...(existsSync(googleServicesFile) ? { googleServicesFile } : {}),
   },
-  plugins: [['expo-ring-alarm', { sounds: ['./assets/chime.wav'], color: '#1D4ED8' }]],
+  plugins: [
+    ['expo-ring-alarm', { sounds: ['./assets/chime.wav'], color: '#1D4ED8' }],
+    // Set by test/device/run.mjs. Leave it out of your own app.
+    ...(process.env.RING_ALARM_TEST ? ['../test/device/plugin.js'] : []),
+  ],
 };

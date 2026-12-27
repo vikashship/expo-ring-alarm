@@ -15,7 +15,9 @@ import androidx.core.app.NotificationManagerCompat
 internal object RingNotifications {
   const val RINGING_ID = 58101
   private const val FALLBACK_ID = 58102
+  private const val QUIET_ID = 58103
   const val CHANNEL = "expo_ring_alarm"
+  private const val QUIET_CHANNEL = "expo_ring_alarm_quiet"
 
   private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
@@ -24,46 +26,83 @@ internal object RingNotifications {
   fun isShown(c: Context) =
     manager(c).activeNotifications.any { it.id == RINGING_ID || it.id == FALLBACK_ID }
 
-  private fun action(c: Context, action: String, id: String) = PendingIntent.getBroadcast(
+  fun isFallbackShown(c: Context) = manager(c).activeNotifications.any { it.id == FALLBACK_ID }
+
+  private fun action(c: Context, action: String, id: String, button: String = "") = PendingIntent.getBroadcast(
+    c, id.hashCode(), intent(c, RingActionReceiver::class.java, action, id, button), FLAGS
+  )
+
+  private fun screen(c: Context, action: String, id: String, button: String = "") = PendingIntent.getActivity(
     c, id.hashCode(),
-    Intent(c, RingActionReceiver::class.java).setAction(action).setData(key(id))
-      .putExtra(RingActionReceiver.EXTRA_ID, id),
+    intent(c, RingActivity::class.java, action, id, button).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     FLAGS
   )
 
-  private fun screen(c: Context, action: String, id: String) = PendingIntent.getActivity(
-    c, id.hashCode(),
-    Intent(c, RingActivity::class.java).setAction(action).setData(key(id))
-      .putExtra(RingActionReceiver.EXTRA_ID, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-    FLAGS
-  )
+  /** The address makes each one different, so one cannot replace another's. */
+  private fun intent(c: Context, target: Class<*>, action: String, id: String, button: String) =
+    Intent(c, target).setAction(action)
+      .setData(Uri.fromParts("ringalarm", id, button.ifEmpty { null }))
+      .putExtra(RingActionReceiver.EXTRA_ID, id)
+      .putExtra(RingActionReceiver.EXTRA_BUTTON, button)
 
-  /** Makes each alert's intents different, so one cannot replace another's. */
-  private fun key(id: String) = Uri.fromParts("ringalarm", id, null)
-
-  private fun builder(c: Context, channel: String, alert: RingAlert) =
-    NotificationCompat.Builder(c, channel)
-      .setSmallIcon(R.drawable.ring_alarm_bell)
+  private fun builder(c: Context, channel: String, alert: RingAlert, quiet: Boolean = false): NotificationCompat.Builder {
+    val note = when {
+      RingEngine.waiting.containsKey(alert.id) -> "…"
+      else -> RingEngine.failures[alert.id]
+    }
+    val text = listOfNotNull(note, alert.body.ifEmpty { null }).joinToString("\n")
+    return NotificationCompat.Builder(c, channel)
+      .setSmallIcon(RingConfig.icon(c))
       .setContentTitle(alert.title)
-      .setContentText(alert.body)
-      .setStyle(NotificationCompat.BigTextStyle().bigText(alert.body))
+      .setContentText(note ?: alert.body)
+      .setStyle(NotificationCompat.BigTextStyle().bigText(text))
       .setColor(RingConfig.color(c, alert))
       .setCategory(NotificationCompat.CATEGORY_ALARM)
-      .setPriority(NotificationCompat.PRIORITY_MAX)
-      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-      .setOngoing(true)
-      .setWhen(alert.startedAt)
-      .setUsesChronometer(true)
-      .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+      .setVisibility(
+        if (alert.isPrivate) NotificationCompat.VISIBILITY_PRIVATE else NotificationCompat.VISIBILITY_PUBLIC
+      )
+      .setOngoing(!quiet)
       .setContentIntent(screen(c, RingActivity.OPEN, alert.id))
+      .apply {
+        if (alert.isPrivate) {
+          setPublicVersion(
+            NotificationCompat.Builder(c, channel).setSmallIcon(RingConfig.icon(c))
+              .setContentTitle(alert.title).setColor(RingConfig.color(c, alert)).build()
+          )
+        }
+        if (alert.countdown && alert.endsAt > 0) {
+          setWhen(alert.endsAt)
+          setChronometerCountDown(true)
+        } else {
+          setWhen(alert.startedAt)
+        }
+        setUsesChronometer(true)
+        // Android shows at most three. A tap on the notification also opens the app.
+        for (b in alert.buttons) {
+          addAction(0, b.label,
+            if (b.needsScreen) screen(c, RingActivity.PRESS, alert.id, b.id)
+            else action(c, RingActionReceiver.PRESS, alert.id, b.id))
+        }
+        if (canSilence(alert) && !quiet) {
+          addAction(0, RingConfig.silenceLabel(c, alert), action(c, RingActionReceiver.SILENCE, alert.id))
+        }
+        if (alert.showOpen) addAction(0, RingConfig.openLabel(c, alert), screen(c, RingActivity.OPEN, alert.id))
+      }
+  }
+
+  /** Without any button there would be no way to end the noise. */
+  fun canSilence(alert: RingAlert) = alert.showSilence || (!alert.showOpen && alert.buttons.isEmpty())
+
+  private fun loud(c: Context, channel: String, alert: RingAlert) =
+    builder(c, channel, alert)
+      .setPriority(NotificationCompat.PRIORITY_MAX)
+      .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
       // Android 14+ lets people swipe it away while it rings; this brings it back.
       .setDeleteIntent(action(c, RingActionReceiver.SHOW_AGAIN, alert.id))
-      .addAction(0, RingConfig.silenceLabel(c), action(c, RingActionReceiver.SILENCE, alert.id))
-      .addAction(0, RingConfig.openLabel(c), screen(c, RingActivity.OPEN, alert.id))
       .apply {
         // The full screen already shows it: a banner on top would only repeat it.
         if (RingActivity.isVisible) setSilent(true)
-        else setFullScreenIntent(screen(c, RingActivity.SHOW, alert.id), true)
+        else if (alert.fullScreen) setFullScreenIntent(screen(c, RingActivity.SHOW, alert.id), true)
       }
 
   /** Its channel is silent: the service plays the sound. */
@@ -75,24 +114,25 @@ internal object RingNotifications {
         .build()
     )
     if (top == null) {
-      return NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ring_alarm_bell).setSilent(true).build()
+      return NotificationCompat.Builder(c, CHANNEL).setSmallIcon(RingConfig.icon(c)).setSilent(true).build()
     }
-    return builder(c, CHANNEL, top).apply { if (count > 1) setSubText("+${count - 1}") }.build()
+    return loud(c, CHANNEL, top).apply { if (count > 1) setSubText("+${count - 1}") }.build()
   }
 
   /** The system repeats the sound itself, so this works without the service. */
   fun showFallback(c: Context, alert: RingAlert): Boolean {
     val sound = RingConfig.sound(c, alert)
+    val vibrates = alert.vibrate.isNotEmpty()
     // A channel keeps its first sound for ever, so each sound has its own.
-    val channel = "${CHANNEL}_${sound.lastPathSegment}"
+    val channel = "${CHANNEL}_${sound.lastPathSegment}" + if (vibrates) "" else "_still"
     NotificationManagerCompat.from(c).createNotificationChannel(
       NotificationChannelCompat.Builder(channel, NotificationManagerCompat.IMPORTANCE_HIGH)
         .setName("${RingConfig.channelName(c)} (${sound.lastPathSegment?.removePrefix("ring_alarm_")})")
         .setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
-        .setVibrationEnabled(true)
+        .setVibrationEnabled(vibrates)
         .build()
     )
-    val notification = builder(c, channel, alert).build()
+    val notification = loud(c, channel, alert).build()
     notification.flags = notification.flags or Notification.FLAG_INSISTENT
     return try {
       manager(c).notify(FALLBACK_ID, notification)
@@ -100,6 +140,26 @@ internal object RingNotifications {
     } catch (e: SecurityException) {
       Log.w(RingEngine.TAG, "notifications are not allowed", e)
       false
+    }
+  }
+
+  /** Alerts that are paused or silenced stay visible, without a sound. */
+  fun showQuiet(c: Context, alerts: List<RingAlert>) {
+    val top = alerts.firstOrNull() ?: return manager(c).cancel(QUIET_ID)
+    NotificationManagerCompat.from(c).createNotificationChannel(
+      NotificationChannelCompat.Builder(QUIET_CHANNEL, NotificationManagerCompat.IMPORTANCE_LOW)
+        .setName(RingConfig.quietChannelName(c))
+        .build()
+    )
+    try {
+      manager(c).notify(
+        QUIET_ID,
+        builder(c, QUIET_CHANNEL, top, quiet = true)
+          .apply { if (alerts.size > 1) setSubText("+${alerts.size - 1}") }
+          .build()
+      )
+    } catch (e: SecurityException) {
+      Log.w(RingEngine.TAG, "notifications are not allowed", e)
     }
   }
 
