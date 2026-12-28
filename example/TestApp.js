@@ -12,7 +12,18 @@ export default function TestApp({ server }) {
     const links = [];
     Linking.getInitialURL().then((url) => url && links.push(url));
     const linked = Linking.addEventListener('url', ({ url }) => links.push(url));
-    const own = { changes: () => changes, links: () => links, isSupported: () => RingAlarm.isSupported };
+    const own = {
+      changes: () => changes,
+      links: () => links,
+      isSupported: () => RingAlarm.isSupported,
+      ringThenStop: async (times) => {
+        for (let i = 0; i < times; i++) {
+          await Promise.all([RingAlarm.ring({ id: 'race', title: 'Race' }), RingAlarm.stop('race')]);
+          await new Promise((resolve) => setTimeout(resolve, 300));
+        }
+        return times;
+      },
+    };
     let done = 0;
     // A lost connection must not lose a call, so both sides try again.
     const ask = async (path, options) => {

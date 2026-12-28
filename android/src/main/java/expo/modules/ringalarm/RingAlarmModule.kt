@@ -24,7 +24,7 @@ class RingAlarmModule : Module() {
     OnCreate {
       RingEngine.onChange = { sendEvent("onChange", emptyMap<String, Any>()) }
       RingStatus.noticeStoppedApp(context)
-      RingEngine.endOverdue(context)
+      RingEngine.resume(context)
       RingServer.resume(context)
     }
     OnActivityEntersForeground {

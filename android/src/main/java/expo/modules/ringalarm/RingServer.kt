@@ -275,6 +275,7 @@ class RingEventsWorker(c: Context, params: WorkerParameters) : Worker(c, params)
 class RingCheckInWorker(c: Context, params: WorkerParameters) : Worker(c, params) {
   override fun doWork(): Result {
     RingStore.markRunning(applicationContext)
+    RingEngine.resume(applicationContext)
     RingServer.sendEvents(applicationContext)
     RingServer.checkIn(applicationContext)
     return Result.success() // the next one comes by itself

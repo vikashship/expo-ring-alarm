@@ -28,6 +28,8 @@ All are optional. [Build the app again](install.md#when-to-build-again) after a 
 | `failedLabel` | Shown when a button with `waitForServer` did not work | `That did not work. Try again.` |
 | `channelName`, `quietChannelName` | Names in the phone's notification settings | `Ringing alerts`, `Silenced alerts` |
 | `batteryExemption` | Adds the permission that lets `openSettings('battery')` ask directly. Google Play limits it | `false` |
+| `fullScreen` | `false` leaves out the permission for the full screen. Alerts then only show a banner | `true` |
+| `exactAlarms` | Adds the "Alarms & reminders" permission, so a pause ends on time. [The user has to allow it](troubleshooting.md#permissions) | `false` |
 
 **Sound names:** the file name without its extension, in lower case, with other characters as `_`. `./assets/New-Order.wav` becomes `new_order`.
 
@@ -75,7 +77,7 @@ The same fields work in `ring()`, in a push and in `defaults`.
 | `snoozeMs` | Silence pauses for this long instead of ending the ring | `0` |
 | `persistent` | Only your buttons, `stop` or `timeoutMs` end it. [More](customize.md#until-someone-answers) | `false` |
 | `ignoreSilence` | Rings also during `silenceUntil` | `false` |
-| `sentAt` | Server time in ms, to put ring and stop in order | |
+| `sentAt` | Server time in ms, new for each push, to put ring and stop in order | |
 
 Without `private`, the lock screen shows this text to anyone who sees the phone. Very long texts are cut, and a wrong value in a push is ignored, so the alert still rings.
 
@@ -105,12 +107,13 @@ Without `private`, the lock screen shows this text to anyone who sees the phone.
 | `configure({ volume, defaults, server })` | `Promise<void>` | Remembered. Changes only what you name; `null` removes it. See [Customize](customize.md) and [server events](server-events.md) |
 | `getVolume()` | `number` or `null` | The volume from `configure` |
 | `silence(id)` | `Promise<void>` | The same as the Silence button of that alert |
-| `silenceUntil(time)` | `Promise<void>` | No noise until then: ms or a `Date`. `0` = ring again now |
+| `silenceUntil(time)` | `Promise<void>` | No noise until the phone's clock shows that time: ms or a `Date`. `0` = ring again now |
 | `getSilencedUntil()` | `number` or `null` | |
 | `checkIn()` | `Promise<boolean>` | Reports to your server now |
-| `reset()` | `Promise<void>` | For signing out: ends every alert and forgets the server and its key. Volume and defaults stay |
+| `reset()` | `Promise<void>` | For signing out: ends every alert and forgets the server and its key. A late push for an alert that was ended here stays silent, when it has `sentAt`. Volume and defaults stay |
 | `getStatus()` | `PhoneStatus` or `null` | See [phone settings](troubleshooting.md#phone-settings) |
 | `openSettings(kind)` | `Promise<boolean>` | |
+| `requestNotificationPermission()` | `Promise<'granted' \| 'denied' \| 'blocked' \| null>` | See [permissions](troubleshooting.md#permissions) |
 | `setAutostartConfirmed(yes)` | `void` | See [autostart](troubleshooting.md#autostart) |
 | `isSupported` | `boolean` | `false` on iOS, web and Expo Go |
 

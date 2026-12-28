@@ -45,6 +45,19 @@ class RingActionReceiver : BroadcastReceiver() {
   }
 }
 
+/** The system tells that Android ended the app or its timer, or that the timer is wrong now. */
+class RingSystemReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+    val c = context.applicationContext
+    when (intent.action) {
+      Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> RingEngine.resume(c)
+      Intent.ACTION_TIME_CHANGED, AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED ->
+        RingEngine.resetTimer(c)
+    }
+    RingServer.finishAfterSending(goAsync())
+  }
+}
+
 /** One timer for the next moment something changes by itself: a pause ends, or an alert runs out. */
 internal object RingWake {
   @Volatile private var scheduled = 0L
@@ -53,6 +66,11 @@ internal object RingWake {
   fun run(c: Context) {
     RingEngine.endOverdue(c)
     RingEngine.refresh(c)
+  }
+
+  /** Sets the timer again next time, also when it is for the same moment. */
+  fun forget() {
+    scheduled = -1
   }
 
   fun schedule(c: Context) {
@@ -74,13 +92,19 @@ internal object RingWake {
     scheduled = next
   }
 
+  private fun isExact(alarms: AlarmManager) =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()
+
+  /** Whether the timer comes on time on a sleeping phone. */
+  fun isExact(c: Context) = isExact(c.getSystemService(AlarmManager::class.java))
+
   /**
-   * Exact without asking for the permission that Google Play limits: Android also allows it to apps
-   * without battery limits. For others it can be up to a few minutes late.
+   * Exact with the permission from the option "exactAlarms", which the user has to allow. Android also
+   * allows it to apps without battery limits. For others it can be up to a few minutes late.
    */
   private fun set(alarms: AlarmManager, at: Long, intent: PendingIntent) {
     try {
-      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()) {
+      if (isExact(alarms)) {
         return alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
       }
     } catch (e: SecurityException) {

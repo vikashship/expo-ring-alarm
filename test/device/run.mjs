@@ -91,7 +91,10 @@ async function closeApp() {
     return !(await pid());
   });
 }
+let testBegan = 0;
+/** `sentAt` counts from the start of the test: a phone remembers older stops, also after reset(). */
 async function push(alert, { urgent = true } = {}) {
+  if (alert.sentAt) alert = { ...alert, sentAt: testBegan + alert.sentAt };
   // Google Play services gives an app this permission with a high priority message.
   if (urgent) await sh(`cmd deviceidle tempwhitelist -d 10000 ${APP}`);
   const text = typeof alert === 'string' ? alert : JSON.stringify(alert);
@@ -158,7 +161,7 @@ const shows = (...wanted) =>
   }, 30_000); // reading the screen is slow on a busy computer
 async function tap(label) {
   const node = await until(`"${label}" to tap`, async () => {
-    const found = (await screen()).filter((n) => n.text === label);
+    const found = (await screen()).filter((n) => (label instanceof RegExp ? label.test(n.text) : n.text === label));
     return found.find((n) => n.clickable) ?? found[0];
   });
   await sh(`input tap ${node.x} ${node.y}`);
@@ -242,6 +245,23 @@ const tests = {
     assert.equal(await sounds(), 1, 'stopAll leaves what was sent later');
     await push({ action: 'stopAll', sentAt: 400 });
     await quiet();
+  },
+  async 'JS is told about a change, not about a repeated push'() {
+    await openApp();
+    await push({ id: 'c', title: 'Order', sentAt: 100 });
+    await rings();
+    await sleep(1500);
+    const before = await js('changes');
+    assert.ok(before > 0, 'a new alert is a change');
+    for (const sentAt of [200, 300]) await push({ id: 'c', title: 'Order', sentAt });
+    await sleep(1500);
+    assert.equal(await js('changes'), before, 'the same alert again is not');
+    await push({ id: 'c', title: 'Order for two', sentAt: 400 });
+    await until('another title is a change', async () => (await js('changes')) > before);
+    const titled = await js('changes');
+    await push({ action: 'stop', id: 'c', sentAt: 500 });
+    await quiet();
+    await until('a stop is a change', async () => (await js('changes')) > titled);
   },
   async 'broken and huge pushes do nothing bad'() {
     await closeApp();
@@ -652,6 +672,17 @@ const tests = {
     await until('it times out without the service', async () => (await notifications()).length === 0, 90_000);
     await quiet();
   },
+  async 'two low priority pushes at once still ring'() {
+    await openApp();
+    await closeApp();
+    await sh(`cmd deviceidle tempwhitelist -r ${APP}`);
+    await Promise.all(['a', 'b'].map((id) => push({ id, title: `Order ${id}` }, { urgent: false })));
+    await notification(SYSTEM_SOUND);
+    await sleep(4000);
+    assert.ok((await sounds()) > 0);
+    await push({ action: 'stopAll' });
+    await quiet();
+  },
   async 'check-in reports the phone and takes over the list'() {
     await openApp();
     await js('ring', { id: 'mine', title: 'From JS' });
@@ -717,6 +748,189 @@ const tests = {
       console.log('        (checked the stored file)');
     }
   },
+  async 'ring() and stop() at once do not crash the app'() {
+    await openApp();
+    const before = await pid();
+    assert.equal(await js('ringThenStop', 5), 5);
+    await sleep(1000);
+    assert.equal(await pid(), before, 'the same process');
+    await quiet();
+    await js('ring', { id: 'next', title: 'Next' });
+    await rings();
+  },
+  async 'an old or repeated push does not undo a newer one'() {
+    await openApp();
+    const order = { id: 'o', title: 'New', sentAt: 300 };
+    await push(order);
+    await rings();
+    await push({ ...order, title: 'Old', sentAt: 200 });
+    await push({ action: 'stop', id: 'o', sentAt: 200 });
+    await sleep(1000);
+    assert.deepEqual((await js('getAlerts')).map((a) => a.title), ['New']);
+    for (const end of ['silence', 'stop', 'stopAll']) {
+      await js(end, 'o');
+      await quiet();
+      await push(order); // Firebase can deliver the same push twice
+      await sleep(1000);
+      assert.equal(await sounds(), 0, `the same push after ${end}()`);
+      order.sentAt += 100;
+      await push(order);
+      await rings();
+    }
+    await push({ action: 'stop', id: 'o', sentAt: order.sentAt });
+    await quiet();
+  },
+  async 'after reset() an old push does not ring for the next person'() {
+    await openApp();
+    for (const end of [() => js('stop', 'x'), () => js('reset')]) {
+      await push({ id: 'x', title: 'Of the last person', sentAt: 100 });
+      await end();
+      await quiet();
+    }
+    await js('reset');
+    await push({ id: 'x', title: 'Late', sentAt: 100 });
+    await sleep(1000);
+    assert.equal(await sounds(), 0);
+    await push({ id: 'x', title: 'New', sentAt: 200 });
+    await rings();
+  },
+  async 'a backup brings no old alert and no old volume to another phone'() {
+    const apk = '/data/local/tmp/ring-alarm-again.apk';
+    await openApp();
+    await sh('cmd audio set-volume 4 1');
+    await js('configure', { volume: 80 });
+    await push({ id: 'b', title: 'From the old phone', timeoutMs: 0 });
+    await rings();
+    await sh('bmgr enable true; settings put secure backup_local_transport_parameters is_encrypted=true');
+    const transport = (await sh('bmgr list transports')).match(/\* (\S+)/)?.[1];
+    await sh('bmgr transport com.android.localtransport/.LocalTransport');
+    try {
+      await home();
+      assert.match(await sh(`bmgr backupnow ${APP}`), /Success/);
+      await sh(`cp $(pm path ${APP} | head -1 | cut -d: -f2) ${apk}; pm uninstall ${APP}; cmd audio set-volume 4 5; pm install ${apk}`);
+      await sh(`bmgr restore 1 ${APP}; pm grant ${APP} android.permission.POST_NOTIFICATIONS`);
+      await openApp();
+      assert.equal(await js('getVolume'), 80, 'the backup is there');
+      assert.deepEqual(await js('getAlerts'), []);
+      assert.equal(await volume(), 5);
+    } finally {
+      await sh(`rm -f ${apk}; bmgr transport ${transport}`);
+    }
+  },
+  async 'JS is told when the silence changes'() {
+    await openApp();
+    const before = await js('changes');
+    await js('silenceUntil', Date.now() + 60_000);
+    await until('told of the start', async () => (await js('changes')) > before);
+    const silenced = await js('changes');
+    await js('silenceUntil', 0);
+    await until('told of the end', async () => (await js('changes')) > silenced);
+  },
+  async 'it rings on after the app was stopped, and leaves a volume the person chose'() {
+    await openApp();
+    await sh('cmd audio set-volume 4 1');
+    await push({ id: 'k', title: 'Stopped', timeoutMs: 0 });
+    await until('raised', async () => (await volume()) === 4);
+    await sh(`am stop-app ${APP}`);
+    await quiet();
+    await sh('cmd audio set-volume 4 5');
+    await openApp();
+    await rings();
+    await js('stop', 'k');
+    await quiet();
+    await sleep(500);
+    assert.equal(await volume(), 5);
+    await sh('cmd audio set-volume 4 4');
+  },
+  async 'it rings on after an update of the app'() {
+    await openApp();
+    await sh('cmd audio set-volume 4 1');
+    await push({ id: 'u', title: 'Update', timeoutMs: 0 });
+    await rings();
+    await home();
+    const apk = '/data/local/tmp/ring-alarm-again.apk';
+    await sh(`cp $(pm path ${APP} | head -1 | cut -d: -f2) ${apk}; pm install -r ${apk}; rm ${apk}`);
+    await sleep(1500);
+    await rings();
+    await push({ action: 'stop', id: 'u' });
+    await until('put back', async () => (await volume()) === 1);
+    await sh('cmd audio set-volume 4 4');
+  },
+  async 'it rings on after a restart of the phone, also a pause'() {
+    await openApp();
+    await push({ id: 'b', title: 'Boot', timeoutMs: 0 });
+    await rings();
+    await push({ id: 'p', title: 'Paused', snoozeMs: 90_000, timeoutMs: 0, priority: 1 });
+    await js('silence', 'p');
+    // Android saves only after 10 seconds that the app is not "Force stopped" any more.
+    await sleep(15_000);
+    await adb('reboot');
+    await sleep(5000);
+    await adb('wait-for-device');
+    await until('the start', async () => (await sh('getprop sys.boot_completed').catch(() => '')).trim() === '1', 120_000);
+    await connect();
+    // Android 15 and newer let only the system play a sound now.
+    await until('it rings', async () => (await sounds()) > 0, 60_000);
+    assert.ok((await notifications()).some((n) => n.title === 'Boot' && n.id !== QUIET));
+    await until('the pause ends', async () => (await notifications()).some((n) => n.title === 'Paused' && n.id !== QUIET), 150_000);
+    await openApp(); // now the package may play it itself
+    await until('the service', async () => (await notifications()).some((n) => n.id === RINGING));
+  },
+  async 'a clock that is set back changes no pause and no timeout'() {
+    await openApp();
+    const move = async (ms) => sh(`cmd alarm set-time ${Number(await sh('date +%s%3N')) + ms}`);
+    await sh('cmd time_detector set_auto_detection_enabled false');
+    try {
+      await js('ring', { id: 'z', title: 'Pause', snoozeMs: 12_000, timeoutMs: 30_000 });
+      await rings();
+      await js('silence', 'z');
+      await quiet();
+      await move(-3600_000);
+      await until('the pause ends', async () => (await sounds()) > 0, 25_000);
+      await until('the time runs out', async () => (await sounds()) === 0, 35_000);
+      await move(3600_000);
+      await sleep(1000);
+      await push({ id: 'f', title: 'Forward', timeoutMs: 60_000 });
+      await rings();
+      await move(3600_000);
+      await sleep(8000);
+      assert.ok((await sounds()) > 0, 'its time is not over');
+      await move(-3600_000);
+    } finally {
+      await sh('cmd time_detector set_auto_detection_enabled true');
+      await sh(`cmd alarm set-time ${Date.now()}`);
+      await sh(`am force-stop ${APP}`); // a JS timer from before now waits an hour
+    }
+  },
+  async 'only the app asks for notifications, and hears the answer'() {
+    const permission = 'android.permission.POST_NOTIFICATIONS';
+    const asks = async () => /GrantPermissionsActivity/.test(await sh('dumpsys activity activities | grep -m1 ResumedActivity'));
+    await sh(`pm revoke ${APP} ${permission}; pm clear-permission-flags ${APP} ${permission} user-set user-fixed`);
+    try {
+      await openApp();
+      await js('ring', { id: 'q', title: 'Quiet' });
+      await js('getStatus');
+      await sleep(1000);
+      assert.equal(await asks(), false, 'the package does not ask by itself');
+      await js('stopAll');
+      const answerWith = async (label) => {
+        const press = async () => {
+          await until('the question', asks);
+          // Android ignores a tap on a question that has only just appeared.
+          for (let i = 0; i < 5 && (await asks()); i++) await sleep(1000).then(() => tap(label));
+        };
+        return (await Promise.all([js('requestNotificationPermission'), press()]))[0];
+      };
+      assert.equal(await answerWith(/^Don.+t allow$/), 'denied');
+      assert.equal(await answerWith(/^Don.+t allow$/), 'blocked');
+      assert.equal(await js('requestNotificationPermission'), 'blocked', 'without a question');
+      await sh(`pm clear-permission-flags ${APP} ${permission} user-set user-fixed`);
+      assert.equal(await answerWith('Allow'), 'granted');
+      assert.equal(await js('requestNotificationPermission'), 'granted');
+    } finally {
+      await sh(`pm grant ${APP} ${permission}`);
+    }
+  },
   async 'getStatus follows the phone, and wrong calls are explained'() {
     await openApp();
     const status = await js('getStatus');
@@ -725,6 +939,14 @@ const tests = {
     await sh(`dumpsys deviceidle whitelist +${APP}`);
     await until('no problems', async () => !(await js('getStatus')).problems.includes('battery'));
     await sh(`dumpsys deviceidle whitelist -${APP}`);
+    const before = await volume();
+    await sh('cmd audio set-volume 4 1');
+    await until('the alarm volume', async () => (await js('getStatus')).alarmVolume === 14); // 1 of 7
+    await js('ring', { id: 'volume', title: 'Volume' });
+    await until('a raised volume', async () => (await volume()) > 1);
+    assert.equal((await js('getStatus')).alarmVolume, 14, 'the volume of the person, not of the ring');
+    await js('stop', 'volume');
+    await sh(`cmd audio set-volume 4 ${before}`);
     await sh(`appops set ${APP} USE_FULL_SCREEN_INTENT deny`);
     await until('full screen problem', async () => (await js('getStatus')).problems.includes('fullScreen'));
     await sh(`appops set ${APP} USE_FULL_SCREEN_INTENT allow`);
@@ -734,11 +956,42 @@ const tests = {
     assert.equal(await js('openSettings', 'notifications'), true);
     await until('settings', async () => /com\.android\.settings/.test(await sh('dumpsys activity activities | grep -m1 ResumedActivity')));
   },
+  // The last one: after Doze an emulator can lose its connection to this test for a while.
+  async 'exactAlarms: a pause ends on time once the user allowed it'() {
+    await openApp();
+    const allow = (mode) => sh(`cmd appops set ${APP} SCHEDULE_EXACT_ALARM ${mode}`);
+    await allow('default');
+    await openApp();
+    const status = await js('getStatus');
+    assert.deepEqual([status.exactAlarms, status.problems.includes('exactAlarms')], [false, false]);
+    assert.equal(await js('openSettings', 'exactAlarms'), true);
+    await until('its settings', async () => /com\.android\.settings/.test(await sh('dumpsys activity activities | grep -m1 ResumedActivity')));
+    await sleep(1000);
+    await home();
+    await sleep(1000);
+    try {
+      await openApp();
+      await js('ring', { id: 'e', title: 'Exact', snoozeMs: 20_000 });
+      await rings();
+      const from = Date.now();
+      await js('silence', 'e');
+      await allow('allow'); // also for the pause that runs already
+      await until('allowed', async () => (await js('getStatus')).exactAlarms);
+      await closeApp();
+      await sh('dumpsys battery unplug; input keyevent SLEEP; dumpsys deviceidle force-idle');
+      await until('it rings', async () => (await sounds()) > 0, 40_000);
+      assert.ok(Date.now() - from < 24_000, `${Date.now() - from} ms`);
+    } finally {
+      await sh('dumpsys deviceidle unforce; dumpsys battery reset; input keyevent WAKEUP');
+      await allow('default');
+    }
+  },
 };
 
 const connect = () => adb('reverse', 'tcp:8099', `tcp:${server.address().port}`);
 
 async function reset() {
+  testBegan = Date.now();
   answer = () => ({ code: 200 });
   await unlock();
   await openApp();

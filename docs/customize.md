@@ -142,7 +142,7 @@ If an alert rings while the volume changes, it is heard at once.
 | Show the time left | `countdown: true` |
 | Silence pauses for a minute, then it rings again | `snoozeMs: 60000` |
 
-A pause can last a little longer than you ask, because Android wakes a sleeping phone only at certain moments. A paused alert stays visible as a quiet notification. If the server repeats its push, the pause goes on.
+A pause can last a little longer than you ask, because Android wakes a sleeping phone only at certain moments. With the plugin option [`exactAlarms`](troubleshooting.md#permissions) it ends on time. A paused alert stays visible as a quiet notification. If the server repeats its push, the pause goes on.
 
 ## Until someone answers
 

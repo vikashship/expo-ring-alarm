@@ -4,6 +4,7 @@
 
 | expo-ring-alarm | Expo SDK | React Native | Android | How |
 | :--- | :--- | :--- | :--- | :--- |
+| 0.4 | 58 | 0.88 | 16 | Emulator, minified release build with simulated pushes, [automatic device test](../test/device/run.mjs) |
 | 0.3 | 58 | 0.88 | 16 | Emulator, minified release build with simulated pushes, [automatic device test](../test/device/run.mjs). Debug build with real pushes |
 | 0.2 | 58 | 0.88 | 16, 17 | Emulator, minified release build, simulated pushes, [automatic device test](../test/device/run.mjs) |
 | 0.1 | 58 | 0.88 | 16 | Emulator, release build, simulated pushes |

@@ -1,6 +1,7 @@
 package expo.modules.ringalarm
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Build
 import android.os.SystemClock
 import org.json.JSONArray
@@ -17,10 +18,41 @@ internal object RingStore {
   private const val MAX_EVENTS = 200
 
   /** Belongs to the person who is signed in. `clear` empties it. */
-  private fun prefs(c: Context) = c.getSharedPreferences("expo_ring_alarm", Context.MODE_PRIVATE)
+  private fun prefs(c: Context) = file(c, "expo_ring_alarm")
 
   /** Belongs to the phone: stays after signing out. */
-  private fun phone(c: Context) = c.getSharedPreferences("expo_ring_alarm_phone", Context.MODE_PRIVATE)
+  private fun phone(c: Context) = file(c, "expo_ring_alarm_phone")
+
+  @Volatile private var isOurs = false
+
+  private fun file(c: Context, name: String): SharedPreferences {
+    if (!isOurs) forgetBackup(c)
+    return c.getSharedPreferences(name, Context.MODE_PRIVATE)
+  }
+
+  /**
+   * Android's backup brings the files to a new phone, or back after the app was deleted. What rang
+   * there is over, and its volume and settings are not this phone's. `defaults` and `volume` stay.
+   */
+  @Synchronized
+  private fun forgetBackup(c: Context) {
+    if (isOurs) return
+    val phone = c.getSharedPreferences("expo_ring_alarm_phone", Context.MODE_PRIVATE)
+    val installed = c.packageManager.getPackageInfo(c.packageName, 0).firstInstallTime // an update keeps it
+    val known = phone.getLong("installed", 0)
+    if (known != installed) {
+      val edit = phone.edit().putLong("installed", installed)
+      if (known != 0L) { // 0 = from a version that did not write it
+        c.getSharedPreferences("expo_ring_alarm", Context.MODE_PRIVATE).edit().clear().commit()
+        OF_THIS_PHONE.forEach(edit::remove)
+      }
+      edit.commit()
+    }
+    isOurs = true
+  }
+
+  private val OF_THIS_PHONE =
+    listOf("volumeBefore", "volumeRaised", "autostartOn", "serverStart", "serverStartLearned", "serverStartBoot")
 
   private fun read(c: Context, key: String) = RingAlert.parse(prefs(c).getString(key, null)) ?: JSONObject()
   private fun list(c: Context, key: String) = JSONArray(prefs(c).getString(key, null) ?: "[]")
@@ -42,9 +74,21 @@ internal object RingStore {
     val kept = alerts.sortedWith(RingAlert.ORDER).take(MAX_ALERTS)
     val all = JSONObject()
     kept.forEach { all.put(it.id, it.toStored()) }
-    prefs(c).edit().putString("ringing", all.toString()).commit()
+    val edit = prefs(c).edit().putString("ringing", all.toString())
+    if (alerts(c).isEmpty()) edit.putAnchor(RingClock.anchor(c))
+    edit.commit()
     known = kept
   }
+
+  /** The clock that the alerts' times belong to, see RingClock.moved. */
+  fun clockAnchor(c: Context): Pair<Long, Int>? = prefs(c).run {
+    if (alerts(c).isEmpty() || !contains("clockStart")) null else getLong("clockStart", 0) to getInt("clockBoot", -1)
+  }
+
+  fun setClockAnchor(c: Context, anchor: Pair<Long, Int>) = prefs(c).edit().putAnchor(anchor).apply()
+
+  private fun SharedPreferences.Editor.putAnchor(anchor: Pair<Long, Int>) =
+    putLong("clockStart", anchor.first).putInt("clockBoot", anchor.second)
 
   /** What makes a sound now. */
   fun ringing(c: Context): List<RingAlert> {
@@ -63,10 +107,12 @@ internal object RingStore {
   fun stoppedAt(c: Context, id: String): Long =
     maxOf(read(c, "stopped").optLong(id), prefs(c).getLong("stoppedAllAt", 0))
 
-  fun markStopped(c: Context, id: String, sentAt: Long) {
+  fun markStopped(c: Context, stops: Map<String, Long>) {
     val old = read(c, "stopped")
-    val next = JSONObject().put(id, maxOf(sentAt, old.optLong(id)))
-    old.keys().forEach { if (it != id && old.optLong(it) > sentAt - STOPPED_KEEP_MS) next.put(it, old.optLong(it)) }
+    val next = JSONObject()
+    stops.forEach { (id, sentAt) -> next.put(id, maxOf(sentAt, old.optLong(id))) }
+    val oldest = (stops.values.maxOrNull() ?: 0) - STOPPED_KEEP_MS
+    old.keys().forEach { if (it !in stops && old.optLong(it) > oldest) next.put(it, old.optLong(it)) }
     prefs(c).edit().putString("stopped", next.toString()).commit()
   }
 
@@ -106,9 +152,14 @@ internal object RingStore {
     prefs(c).edit().apply { if (sealed == null) remove("server").remove("events") else putString("server", sealed) }.commit()
   }
 
-  /** Signing out: the next person must not get anything of this one. */
+  /**
+   * Signing out: the next person must not get anything of this one. So what was stopped is still
+   * known, for a push that comes late.
+   */
   fun clear(c: Context) {
-    prefs(c).edit().clear().commit()
+    val stopped = prefs(c).getString("stopped", null)
+    val allAt = prefs(c).getLong("stoppedAllAt", 0)
+    prefs(c).edit().clear().putString("stopped", stopped).putLong("stoppedAllAt", allAt).commit()
     known = emptyList()
   }
 
@@ -123,8 +174,12 @@ internal object RingStore {
 
   /** The alarm volume to put back after the ring. -1 = none. On disk, in case Android ends the app first. */
   fun volumeBefore(c: Context): Int = phone(c).getInt("volumeBefore", -1)
-  fun setVolumeBefore(c: Context, volume: Int) {
-    phone(c).edit().putInt("volumeBefore", volume).commit()
+
+  /** What the ring made of it. -1 = not known. */
+  fun volumeRaised(c: Context): Int = phone(c).getInt("volumeRaised", -1)
+
+  fun setVolumes(c: Context, before: Int, raised: Int) {
+    phone(c).edit().putInt("volumeBefore", before).putInt("volumeRaised", raised).commit()
   }
 
   /** The person's word that autostart is on. A system update can reset the setting, so it ends the word too. */

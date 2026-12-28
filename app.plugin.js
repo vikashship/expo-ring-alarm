@@ -8,6 +8,8 @@ const PICTURES = { icon: 'ring_alarm_custom_icon.png', logo: 'ring_alarm_custom_
 // These belong to one alert, so they cannot be a default.
 const NO_DEFAULT = ['id', 'startedAt', 'sentAt', 'data'];
 const BATTERY = 'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS';
+const FULL_SCREEN = 'android.permission.USE_FULL_SCREEN_INTENT';
+const EXACT_ALARM = 'android.permission.SCHEDULE_EXACT_ALARM';
 const fail = (text) => {
   throw new Error(`expo-ring-alarm: ${text}`);
 };
@@ -33,6 +35,9 @@ function check(props) {
   if (color && !COLOR.test(color)) fail('"color" must look like "#103264".');
   for (const key of Object.keys(PICTURES)) {
     if (props[key] && path.extname(props[key]).toLowerCase() !== '.png') fail(`"${key}" must be a .png file.`);
+  }
+  for (const key of ['fullScreen', 'exactAlarms']) {
+    if (props[key] !== undefined && typeof props[key] !== 'boolean') fail(`"${key}" must be true or false.`);
   }
   const { defaults = {} } = props;
   if (typeof defaults !== 'object' || Array.isArray(defaults)) fail('"defaults" must be an object with alert fields.');
@@ -72,6 +77,9 @@ function withRingAlarm(config, props) {
     return mod;
   });
   if (props.batteryExemption) config = AndroidConfig.Permissions.withPermissions(config, [BATTERY]);
+  if (props.exactAlarms) config = AndroidConfig.Permissions.withPermissions(config, [EXACT_ALARM]);
+  // The package's own manifest has it, so it must be taken out.
+  if (props.fullScreen === false) config = AndroidConfig.Permissions.withBlockedPermissions(config, [FULL_SCREEN]);
 
   return withDangerousMod(config, [
     'android',

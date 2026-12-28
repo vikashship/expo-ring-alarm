@@ -17,6 +17,8 @@ if (problem) await RingAlarm.openSettings(problem);
 | `backgroundRestricted` | `false` | The battery is set to "Restricted": nothing rings while the app is closed | `'battery'` |
 | `dataSaver` | `false` | Without Wi-Fi an alert can come late | `'dataSaver'` |
 | `totalSilence` | `false` | Do Not Disturb mutes alarms too, with "Total silence" or without "Alarms" | `'dnd'` |
+| `alarmVolume` | Not near `0` | Only a hint, in percent: a ring raises it to [`minVolume`](reference.md) and puts it back. Never in `problems` | `'volume'` |
+| `exactAlarms` | `true`, if you need it | A pause can end some minutes late on a sleeping phone. Never in `problems` | `'exactAlarms'` |
 | `autostart` | `notNeeded`, `on` or `confirmed` | The phone may stop a closed app, and pushes do not ring. See [autostart](#autostart) | `'autostart'` |
 
 `manufacturer`, `model` and `osVersion` help you to give the right instructions, and tell your support which phone it is.
@@ -31,6 +33,26 @@ if (problem) await RingAlarm.openSettings(problem);
 | Tecno, Infinix, itel, Asus | Autostart |
 
 Names differ between versions.
+
+### Permissions
+
+The package never asks for anything and never opens a settings screen by itself. Your app decides when, with its own words around it:
+
+```js
+const answer = await RingAlarm.requestNotificationPermission();
+if (answer === 'blocked') await RingAlarm.openSettings('notifications'); // after telling the user why
+```
+
+`denied` means that you may ask again later. `blocked` means that Android shows no question any more, so only the settings help.
+
+| Permission | In your app | The user |
+| :--- | :--- | :--- |
+| Notifications | Always | Is asked when you call `requestNotificationPermission()` |
+| Full screen | Unless the plugin has `fullScreen: false` | `openSettings('fullScreen')` |
+| Alarms & reminders | Only with `exactAlarms: true` | `openSettings('exactAlarms')` |
+| Ignore battery limits | Only with `batteryExemption: true` | `openSettings('battery')` |
+
+When the user takes "Alarms & reminders" away, Android ends the app and its timer. A paused alert then rings again when the app opens, at the next check-in, or with the next push for any alert.
 
 ### Autostart
 
@@ -90,9 +112,11 @@ This matters once your app **targets** Android 17 (API 37). Expo SDK 58 targets 
 
 Such an app may not play a sound from the background, even when a push started it. The package then lets Android play your sound as a notification sound. It rings and repeats, but `volume`, `minVolume` and `fadeInMs` do not work until the full screen or your app is visible, and opening the notification shade can end the sound.
 
-If your app has the "Alarms & reminders" permission, everything works as before. Add `android.permission.SCHEDULE_EXACT_ALARM` to `android.permissions` in your app config, and ask the user to allow it. Google Play has [rules](https://developer.android.com/about/versions/14/changes/schedule-exact-alarms) for it.
+If your app has the "Alarms & reminders" permission, everything works as before. Set the plugin option [`exactAlarms`](#permissions), and ask the user to allow it. Google Play has [rules](https://developer.android.com/about/versions/14/changes/schedule-exact-alarms) for it.
 
 ## What no app can do
+
+After a restart, a phone rings only once it has been unlocked. Android 15 and newer then let only the system play the sound, so it rings with the phone's own alarm volume until the app is opened or the next push comes.
 
 A phone that is switched off, offline or Force stopped does not ring. For critical work, alert more than one phone and send the alert again until someone handles it.
 

@@ -2,6 +2,34 @@
 
 What the numbers mean: [Compatibility and versions](https://github.com/vikashship/expo-ring-alarm/blob/master/docs/versions.md).
 
+## 0.4.0 (2026-12-28)
+
+Nothing to change in your code. New:
+
+- `getStatus()` and the check-in tell `alarmVolume`, the phone's alarm volume in percent. While an alert rings it is the volume from before the ring
+- `openSettings('volume')` opens the phone's sound settings
+- `requestNotificationPermission()` asks the user and tells `granted`, `denied` or `blocked`. The package still never asks by itself
+- Plugin option `fullScreen: false` leaves out the full-screen permission, for an app that needs only a banner
+- Plugin option `exactAlarms: true` adds the "Alarms & reminders" permission, so a pause ends on time on a sleeping phone. The user allows it, see `openSettings('exactAlarms')` and `getStatus().exactAlarms`. Without it everything works as before
+
+Changed:
+
+- `addChangeListener` is no longer called when a push only repeats an alert that rings already
+- With `sentAt`, the same push or an older one no longer rings again for an alert that was ended on this phone. Send a new `sentAt` each time you want it to ring
+
+Fixed:
+
+- The app crashed when an alert was stopped at the moment it started
+- An alert stayed silent after a restart of the phone, an update of the app, or when Android had ended the app
+- Two pushes within a second could silence the ring when Android does not let the service start
+- A delayed "stop" ended a newer ring, and a delayed "ring" replaced a newer one
+- After Android ended the app during a ring, the alarm volume stayed raised, and a later ring could undo a volume that the user had chosen
+- A delayed push could ring for the next person after `reset()`
+- Android's backup brought alerts that were long over to a new phone, or back after the app was installed again
+- A pause or a timeout lasted too long, or was over too soon, after the phone's clock was changed
+
+If your TypeScript code has a list with every `PhoneSetting`, add `volume` to it.
+
 ## 0.3.0 (2026-12-28)
 
 Nothing to change in your code. New:

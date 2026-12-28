@@ -54,6 +54,7 @@ internal object RingEngine {
 
   @Synchronized
   fun ring(c: Context, alert: RingAlert): Boolean {
+    followClock(c)
     if (alert.sentAt > 0 && alert.sentAt <= RingStore.stoppedAt(c, alert.id)) return false
     val now = System.currentTimeMillis()
     if (alert.isOver(now)) {
@@ -61,6 +62,7 @@ internal object RingEngine {
       return false
     }
     val old = RingStore.alerts(c).find { it.id == alert.id }
+    if (old != null && alert.sentAt in 1 until old.sentAt) return false // overtaken on the way
     val next = alert.copy(
       receivedAt = now,
       // Someone who asked for a pause gets it, also when the server repeats the push.
@@ -73,15 +75,21 @@ internal object RingEngine {
 
   @Synchronized
   fun stop(c: Context, id: String, sentAt: Long = 0) {
-    if (sentAt > 0) RingStore.markStopped(c, id, sentAt)
-    remove(c) { it.id == id }
+    if (sentAt > 0) RingStore.markStopped(c, mapOf(id to sentAt)) else markEnded(c) { it.id == id }
+    remove(c) { it.id == id && (sentAt == 0L || it.sentAt <= sentAt) }
   }
 
   /** From a push, alerts that were sent after it go on. */
   @Synchronized
   fun stopAll(c: Context, sentAt: Long = 0) {
-    if (sentAt > 0) RingStore.markAllStopped(c, sentAt)
+    if (sentAt > 0) RingStore.markAllStopped(c, sentAt) else markEnded(c) { true }
     remove(c) { sentAt == 0L || it.sentAt <= sentAt }
+  }
+
+  /** The same push can arrive twice. It must not ring again for what was ended on this phone. */
+  private fun markEnded(c: Context, which: (RingAlert) -> Boolean) {
+    val ended = RingStore.alerts(c).filter { it.sentAt > 0 && which(it) }
+    if (ended.isNotEmpty()) RingStore.markStopped(c, ended.associate { it.id to it.sentAt })
   }
 
   /** The server's list of what should ring. Alerts that JS started, or that are newer than the question, stay. */
@@ -150,9 +158,44 @@ internal object RingEngine {
 
   @Synchronized
   fun endOverdue(c: Context) {
+    followClock(c)
     val now = System.currentTimeMillis()
     // An answer is on its way: let it decide.
     RingStore.alerts(c).filter { it.isOver(now) && !waiting.containsKey(it.id) }.forEach { end(c, it, "timeout") }
+  }
+
+  /**
+   * Rings on after something ended the app: a restart of the phone, an update, or Android itself.
+   * A ring of the service is left alone. The system's own is taken over, when that is allowed now.
+   */
+  @Synchronized
+  fun resume(c: Context) {
+    if (!RingService.isRunning) RingService.putVolumeBack(c)
+    if (RingStore.alerts(c).isEmpty()) return
+    endOverdue(c)
+    if (!RingService.isRunning) refresh(c)
+  }
+
+  /** The clock was changed, or exact alarms were allowed: the timer has to be set again. */
+  @Synchronized
+  fun resetTimer(c: Context) {
+    RingWake.forget()
+    endOverdue(c)
+    refresh(c)
+  }
+
+  /** A pause and a timeout last as long as they should, also when someone changes the clock. */
+  private fun followClock(c: Context) {
+    val moved = RingClock.moved(c)
+    if (moved == 0L) return
+    val now = System.currentTimeMillis()
+    RingStore.setAlerts(c, RingStore.alerts(c).map {
+      it.copy(
+        startedAt = minOf(it.startedAt + moved, now),
+        receivedAt = minOf(it.receivedAt + moved, now),
+        snoozedUntil = if (it.snoozedUntil > 0) it.snoozedUntil + moved else 0
+      )
+    })
   }
 
   /** 0 = ring again now. */
@@ -174,6 +217,7 @@ internal object RingEngine {
     c: Context, alert: RingAlert, action: String, button: String = "", message: String = "", report: Boolean = true
   ) {
     record(c, alert, action, button, message, report)
+    markEnded(c) { it.id == alert.id }
     remove(c) { it.id == alert.id }
   }
 
@@ -197,21 +241,41 @@ internal object RingEngine {
     refresh(c)
   }
 
+  // Starts that the service has not answered yet, see serviceStarted.
+  private var starting = 0
+
+  /**
+   * Android crashes an app that stops a service before it called startForeground(). Then the
+   * service has to end itself, as soon as it has started.
+   */
+  private fun stopService(c: Context) {
+    if (starting == 0) c.stopService(Intent(c, RingService::class.java))
+  }
+
+  /** The service called startForeground(). Returns what it should play, null = nothing. */
+  @Synchronized
+  fun serviceStarted(c: Context): RingAlert? {
+    starting = maxOf(0, starting - 1)
+    return RingStore.ringing(c).firstOrNull()
+  }
+
   /** Makes the sound and the notification match the stored list. */
   @Synchronized
   fun refresh(c: Context): Boolean {
+    followClock(c)
     val top = RingStore.ringing(c).firstOrNull()
     var ok = true
     if (top == null) {
-      c.stopService(Intent(c, RingService::class.java))
+      stopService(c)
       RingNotifications.cancelFallback(c)
     } else if (soundWouldBeMuted(c)) {
-      c.stopService(Intent(c, RingService::class.java))
+      stopService(c)
       ok = RingNotifications.showFallback(c, top)
       markRung(c, top, ok)
     } else {
       try {
         ContextCompat.startForegroundService(c, Intent(c, RingService::class.java))
+        starting++
       } catch (e: IllegalStateException) {
         // Android 12+ can refuse a start from the background, for example when the push was not
         // high priority. A repeating alarm notification needs no service.
@@ -222,7 +286,7 @@ internal object RingEngine {
     }
     RingNotifications.showQuiet(c, RingStore.alerts(c) - RingStore.ringing(c).toSet())
     RingWake.schedule(c)
-    changed()
+    changed(c)
     return ok
   }
 
@@ -262,8 +326,17 @@ internal object RingEngine {
       !isAppVisible && !RingActivity.isVisible &&
       !c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
-  private fun changed() {
-    onChange?.invoke()
+  // What JS was last told: the alerts, which of them ring, and the silence.
+  private var told: Triple<List<RingAlert>, List<String>, Long>? = null
+
+  /** A repeated push changes only times, and JS often loads something when it is told. */
+  private fun changed(c: Context) {
+    val alerts = RingStore.alerts(c).map { it.copy(startedAt = 0, sentAt = 0, receivedAt = 0, hasRung = false) }
+    val now = Triple(alerts, RingStore.ringing(c).map { it.id }, RingStore.silencedUntil(c))
+    if (now != told) {
+      told = now
+      onChange?.invoke()
+    }
     onScreenChange?.let { main.post(it) }
   }
 }

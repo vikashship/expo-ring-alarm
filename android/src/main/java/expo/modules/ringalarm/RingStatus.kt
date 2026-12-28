@@ -1,5 +1,6 @@
 package expo.modules.ringalarm
 
+import android.Manifest
 import android.app.ActivityManager
 import android.app.AppOpsManager
 import android.app.NotificationManager
@@ -68,6 +69,19 @@ internal object RingStatus {
     c.getSystemService(ConnectivityManager::class.java).restrictBackgroundStatus ==
       ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
 
+  /** The app chose it in the plugin options, or left it out. */
+  private fun declares(c: Context, permission: String) =
+    c.packageManager.getPackageInfo(c.packageName, PackageManager.GET_PERMISSIONS)
+      .requestedPermissions?.contains(permission) == true
+
+  /** In percent, as the person set it: a ring raises the volume, and puts it back when it ends. */
+  private fun alarmVolume(c: Context): Int {
+    val audio = c.getSystemService(AudioManager::class.java)
+    val before = RingStore.volumeBefore(c)
+    val now = if (before >= 0) before else audio.getStreamVolume(AudioManager.STREAM_ALARM)
+    return now * 100 / audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+  }
+
   fun read(c: Context): Map<String, Any> {
     val all = c.getSystemService(NotificationManager::class.java)
     val compat = NotificationManagerCompat.from(c)
@@ -89,6 +103,8 @@ internal object RingStatus {
       "backgroundRestricted" to isBackgroundRestricted(c),
       "dataSaver" to isDataLimited(c),
       "totalSilence" to mutesAlarms(c, all),
+      "alarmVolume" to alarmVolume(c),
+      "exactAlarms" to RingWake.isExact(c),
       "needsAutostart" to needsAutostart,
       "autostartScreen" to (needsAutostart && AUTOSTART.any { canOpen(c, it) }),
       "autostart" to autostart,
@@ -103,7 +119,8 @@ internal object RingStatus {
       "autostart".takeIf { autostart == "off" || autostart == "unknown" },
       "battery".takeIf { status["batteryUnrestricted"] == false },
       "dataSaver".takeIf { status[it] == true },
-      "fullScreen".takeIf { status[it] == false }
+      // Not for an app that does without it, see the option "fullScreen".
+      "fullScreen".takeIf { status[it] == false && declares(c, Manifest.permission.USE_FULL_SCREEN_INTENT) }
     )
     return status + ("problems" to problems)
   }
@@ -185,6 +202,8 @@ internal object RingStatus {
         }
       "dataSaver" -> listOf(Intent(Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS, app))
       "dnd" -> listOf(Intent("android.settings.ZEN_MODE_SETTINGS"))
+      "volume" -> listOf(Intent(Settings.ACTION_SOUND_SETTINGS))
+      "exactAlarms" -> listOf(Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM", app))
       "autostart" -> AUTOSTART.filter { canOpen(c, it) }.map { Intent().setComponent(it) } +
         listOf(Intent("miui.intent.action.OP_AUTO_START").addCategory(Intent.CATEGORY_DEFAULT)).filter { isXiaomi }
       else -> emptyList()

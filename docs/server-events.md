@@ -105,7 +105,7 @@ With `checkInMinutes`, the phone reports regularly, also when nothing rings. `Ri
   "at": 1798350319463,
   "alerts": ["order-42"],
   "silencedUntil": 0,
-  "status": { "notifications": true, "fullScreen": true, "problems": ["battery"], "model": "Pixel 9" }
+  "status": { "notifications": true, "fullScreen": true, "alarmVolume": 71, "problems": ["battery"], "model": "Pixel 9" }
 }
 ```
 

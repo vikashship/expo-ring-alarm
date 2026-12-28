@@ -147,7 +147,7 @@ Three rules:
 
 - **`priority: 'high'`.** Otherwise Android may deliver the push late, or not let the ring start.
 - **No `notification` field.** With it, Android shows an ordinary notification while the app is closed.
-- **`sentAt` on both ring and stop.** Pushes can arrive in the wrong order. With `sentAt`, a delayed "ring" cannot undo a newer "stop".
+- **`sentAt` on both ring and stop.** Pushes can arrive in the wrong order. With `sentAt`, a delayed push cannot undo a newer one. Take a new time for every push, also when you repeat one: the phone ignores the same push when its alert was already ended there.
 
 ### Phones with a wrong clock
 

@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
@@ -138,8 +141,22 @@ internal object RingNotifications {
     if (manager(c).activeNotifications.any { it.id == RINGING_ID }) manager(c).notify(RINGING_ID, ringing(c, alerts))
   }
 
+  // Android mutes a notification that is shown again within a second, and stops its sound.
+  private const val AGAIN_MS = 1_200L
+  private val main = Handler(Looper.getMainLooper())
+  private var shownAt = 0L
+  private var isWaiting = false
+
   /** The system repeats the sound itself, so this works without the service. */
+  @Synchronized
   fun showFallback(c: Context, alert: RingAlert): Boolean {
+    val now = SystemClock.elapsedRealtime()
+    if (shownAt > 0 && now < shownAt + AGAIN_MS && isFallbackShown(c)) {
+      if (!isWaiting) main.postDelayed({ isWaiting = false; RingEngine.refresh(c) }, shownAt + AGAIN_MS - now)
+      isWaiting = true
+      return true
+    }
+    shownAt = now
     val sound = RingConfig.sound(c, alert)
     val vibrates = alert.vibrate.isNotEmpty()
     // A channel keeps its first sound for ever, so each sound has its own.

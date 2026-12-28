@@ -52,5 +52,24 @@ internal object RingClock {
     null // DateTimeException: not known yet. Android 7 does not have that class
   }
 
+  // A clock that is corrected a little all the time is not a change.
+  private const val CHANGE_MS = 1_000L
+
+  /** What the clock says at the phone's start, and which start that was. */
+  fun anchor(c: Context): Pair<Long, Int> =
+    System.currentTimeMillis() - SystemClock.elapsedRealtime() to bootCount(c)
+
+  /**
+   * How far someone moved the clock while alerts wait, told once. 0 after a restart: how long the
+   * phone was off is not known.
+   */
+  fun moved(c: Context): Long {
+    val (start, boot) = RingStore.clockAnchor(c) ?: return 0
+    val now = anchor(c)
+    val moved = if (now.second == boot) now.first - start else 0
+    if (now.second != boot || abs(moved) >= CHANGE_MS) RingStore.setClockAnchor(c, now)
+    return moved.takeIf { abs(it) >= CHANGE_MS } ?: 0
+  }
+
   private fun bootCount(c: Context) = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, -1)
 }

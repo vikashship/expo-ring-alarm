@@ -39,9 +39,8 @@ Already have an `android` folder, no Android Studio, or a bare React Native app?
 
 ```js
 import * as RingAlarm from 'expo-ring-alarm';
-import { PermissionsAndroid } from 'react-native';
 
-await PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS'); // once
+await RingAlarm.requestNotificationPermission(); // where it makes sense in your app
 await RingAlarm.ring({ id: '42', title: 'Order #42' });
 await RingAlarm.stop('42');
 ```

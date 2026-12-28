@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from 'expo';
+import { PermissionsAndroid, Platform } from 'react-native';
 
 /** A button of your own, such as "Accept". It ends the ring. */
 export interface RingButton {
@@ -132,7 +133,7 @@ export interface RingAction {
   data?: Record<string, unknown>;
 }
 
-export type PhoneSetting = 'notifications' | 'fullScreen' | 'battery' | 'dnd' | 'autostart' | 'dataSaver';
+export type PhoneSetting = 'notifications' | 'fullScreen' | 'battery' | 'dnd' | 'autostart' | 'dataSaver' | 'volume';
 
 export interface PhoneStatus {
   notifications: boolean;
@@ -145,6 +146,16 @@ export interface PhoneStatus {
   dataSaver: boolean;
   /** Do Not Disturb mutes alarms too: "total silence", or one that does not let alarms through. */
   totalSilence: boolean;
+  /**
+   * The phone's alarm volume in percent, as its user set it. Never in `problems`, because a ring raises
+   * it to `minVolume`. Many phones do not let it go down to 0.
+   */
+  alarmVolume: number;
+  /**
+   * A pause and a timeout end on time, also on a sleeping phone. Never in `problems`: only your app
+   * knows if it needs that. See the plugin option `exactAlarms`.
+   */
+  exactAlarms: boolean;
   /** This brand stops closed apps unless the user allows autostart. */
   needsAutostart: boolean;
   /**
@@ -185,7 +196,7 @@ interface NativeRingAlarm {
   getRingingIds(): string[];
   takeActions(): string;
   getStatus(): PhoneStatus;
-  openSettings(kind: PhoneSetting): Promise<boolean>;
+  openSettings(kind: PhoneSetting | 'exactAlarms'): Promise<boolean>;
   addListener(event: 'onChange', listener: () => void): Subscription;
 }
 
@@ -300,8 +311,27 @@ export function addChangeListener(listener: () => void): Subscription {
 /** The phone settings that decide whether an alert is heard. `null` when not supported. */
 export const getStatus = (): PhoneStatus | null => native?.getStatus() ?? null;
 
+/** `denied`: you may ask again. `blocked`: only `openSettings('notifications')` helps now. */
+export type NotificationPermission = 'granted' | 'denied' | 'blocked';
+
+const isAllowed = () => getStatus()?.notifications === true;
+
+/**
+ * Asks the user to allow notifications, when Android still lets an app ask. The package never asks
+ * by itself: call this where it makes sense in your app. `null` when not supported.
+ */
+export async function requestNotificationPermission(): Promise<NotificationPermission | null> {
+  if (!native) return null;
+  if (isAllowed()) return 'granted';
+  // Older versions do not ask. There, the user switched them off in the settings.
+  if (Number(Platform.Version) < 33) return 'blocked';
+  const answer = await PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS');
+  if (answer === 'denied') return 'denied';
+  return isAllowed() ? 'granted' : 'blocked';
+}
+
 /** Opens the matching settings screen, or the app's own settings when there is none. */
-export async function openSettings(kind: PhoneSetting): Promise<boolean> {
+export async function openSettings(kind: PhoneSetting | 'exactAlarms'): Promise<boolean> {
   return native ? native.openSettings(kind) : false;
 }
 
